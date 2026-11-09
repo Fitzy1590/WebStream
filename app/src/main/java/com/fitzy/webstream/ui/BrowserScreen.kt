@@ -9,6 +9,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -53,6 +55,7 @@ import com.fitzy.webstream.sniffer.VideoType
 import com.fitzy.webstream.sniffer.likelyAd
 import com.fitzy.webstream.sniffer.SnifferWebViewClient
 
+private const val PAUSE_JS = "document.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}})"
 private const val HOME = "https://www.google.com"
 
 fun normalizeUrl(input: String): String {
@@ -78,6 +81,8 @@ fun WebStreamApp(vm: BrowserViewModel) {
     var showProxy by remember { mutableStateOf(false) }
     var showExit by remember { mutableStateOf(false) }
     var showAds by remember { mutableStateOf(false) }
+    val autoOn by vm.autoPlay.collectAsState()
+    val chooser by vm.chooserRequest.collectAsState()
     val adInfo by vm.adInfo.collectAsState()
     val prefs = remember { SettingsStore(context) }
     var autoClear by remember { mutableStateOf(prefs.autoClear) }
@@ -89,7 +94,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
             val ua = settings.userAgentString
             webViewClient = object : SnifferWebViewClient(vm.registry, shield = vm.shield, userAgent = { ua }) {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                    vm.registry.clear()
+                    vm.onPageStarted()
                     super.onPageStarted(view, url, favicon)
                 }
                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
@@ -135,6 +140,8 @@ fun WebStreamApp(vm: BrowserViewModel) {
             shieldHandler = WebViewCompat.addDocumentStartJavaScript(webView, AdShieldScript.JS, setOf("*"))
         }
     }
+    LaunchedEffect(chooser) { if (chooser) { showVideos = true; vm.consumeChooser() } }
+    LaunchedEffect(Unit) { vm.pausePage.collect { webView.evaluateJavascript(PAUSE_JS, null) } }
     LaunchedEffect(Unit) { if (webView.url == null) webView.loadUrl(HOME) }
     DisposableEffect(Unit) { onDispose { webView.destroy() } }
     BackHandler(enabled = playing == null) { if (webView.canGoBack()) webView.goBack() else showExit = true }
@@ -154,7 +161,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
             )
             TextButton(onClick = { webView.reload() }) { Text("⟳") }
         }
-        Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip(onClick = { showVideos = true }, label = { Text("🎬 ${candidates.size} Videos Found") })
             val badge = when (val p = proxy) {
                 is ProxyState.Active -> "${GeoTable[p.node.countryCode]?.flag.orEmpty()} ${p.node.countryCode} Proxy Active"
@@ -163,6 +170,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
                 ProxyState.Off -> "🌐 No proxy"
             }
             AssistChip(onClick = { showProxy = true }, label = { Text(badge) })
+            AssistChip(onClick = vm::toggleAutoPlay, label = { Text(if (autoOn) "▶ Auto-play: on" else "▶ Auto-play: off") })
             AssistChip(onClick = { vm.refreshAdInfo(); showAds = true }, label = { Text(if (adOn) "🛡 $blockedCount blocked" else "🛡 Ads off") })
         }
         val best = candidates.firstOrNull { it.type != VideoType.BLOB && !it.likelyAd }
@@ -172,7 +180,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         // Stop the page's own (ad-laden) player, then play the clean stream in-app.
-                        webView.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}})", null)
+                        webView.evaluateJavascript(PAUSE_JS, null)
                         vm.play(best)
                     },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),

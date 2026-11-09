@@ -11,7 +11,8 @@ enum class VideoType(val rank: Int, val mime: String) {
 
 /** Small progressive files are almost always ad clips. */
 val VideoCandidate.likelyAd: Boolean
-    get() = (type == VideoType.MP4 || type == VideoType.WEBM || type == VideoType.MKV) && (sizeBytes ?: Long.MAX_VALUE) < 3_000_000
+    get() = ((type == VideoType.MP4 || type == VideoType.WEBM || type == VideoType.MKV) && (sizeBytes ?: Long.MAX_VALUE) < 3_000_000) ||
+        (durationSec != null && durationSec < 45.0)
 
 data class VideoCandidate(
     val url: String,
@@ -23,4 +24,6 @@ data class VideoCandidate(
     /** Content size in bytes; for HLS an estimate (bandwidth x duration). */
     val sizeBytes: Long? = null,
     val sizeEstimated: Boolean = false,
+    /** Playlist duration for HLS (seconds); null if unknown. */
+    val durationSec: Double? = null,
 )

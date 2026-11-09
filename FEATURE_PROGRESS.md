@@ -45,6 +45,8 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 8a | Video size in list + largest first (HEAD / HLS estimate) | 2 | wip (coded+unit-tested; device test todo) | unit: HlsParser, registry sort |
 | 8b | Player: swipe short-seek + custom double-tap seconds per side | 3 | wip (coded; device test todo) | manual |
 | 8c | Force highest quality, CLOSEST_SYNC seek, 60s back buffer, SimpleCache | 2 | wip (coded; device test todo) | manual: seek speed, quality |
+| 14a | Auto-play main video on navigation (policy + chooser fallback + toggle) | 3 | wip (coded, 7 policy tests; device test todo) | unit: AutoPlayPolicy |
+| 14b | Player: quality/speed dialog, network retry, audio focus/noisy, 6x load retries | 3 | wip (coded; device test todo) | manual |
 | 8d | Auto clear cache/cookies on close + exit dialog | 3 | wip (coded; device test todo) | manual |
 | 9a | Aggressive ad blocker (ABP rules + cosmetic + scriptlets, own engine) | 2 | wip (engine+tests done, 31 unit tests pass; list download + real-site test todo) | unit: rule matcher fixtures |
 | 9b | Ad inspect/auto-skip + IMA/ad-gate stub so video starts without ads | 2 | wip (IMA/GPT stubs, skip-button + fast-forward JS, YouTube prune coded; real-site test todo) | WebView test pages |
@@ -64,6 +66,7 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
+Build 5: auto-play + player upgrades. Device-test, then tabs (10a-c), proxy list/ping (11a), sharpen shader (12a), extras (13a-d), PiP/background audio (5a/5b).
 Build 4 added: ad-block panel (rule count, list status, top blocked hosts, update now), VAST/VMAP stubs, more skip selectors, floating "Play ad-free" button. Device-test feedback pending.
 Device-test build 3 (ad blocker). Then in order: 10a-c tabs (long-press -> new tab), playlist queue, bookmarks (Room); 11a proxy list URL + ping ranking + remember last; 12a sharpen shader; 13a-d extras.
 Unverified: community list URLs (easylist.to, uAssets) could not be reached from the build sandbox; engine perf on full EasyList (~80k rules) unmeasured; YouTube/IMA tricks are best-effort and sites change.

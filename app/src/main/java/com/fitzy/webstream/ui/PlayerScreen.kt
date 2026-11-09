@@ -1,11 +1,14 @@
 package com.fitzy.webstream.ui
 
 import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
 import android.view.GestureDetector
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
@@ -61,15 +67,28 @@ fun PlayerScreen(candidate: VideoCandidate, proxy: ProxyNode?, onClose: () -> Un
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackToken by remember { mutableIntStateOf(0) }
     var showSeekDialog by remember { mutableStateOf(false) }
+    var showOptions by remember { mutableStateOf(false) }
+    var tracks by remember(player) { mutableStateOf(Tracks.EMPTY) }
     val backNow by rememberUpdatedState(seekBack)
     val fwdNow by rememberUpdatedState(seekFwd)
 
     DisposableEffect(player) {
+        val handler = Handler(Looper.getMainLooper())
+        var retries = 0
         val l = object : Player.Listener {
-            override fun onPlayerError(e: PlaybackException) { error = "${e.errorCodeName}: ${e.cause?.message ?: e.message}" }
+            override fun onTracksChanged(t: Tracks) { tracks = t }
+            override fun onPlayerError(e: PlaybackException) {
+                when {
+                    e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> { player.seekToDefaultPosition(); player.prepare() }
+                    // Network hiccup (proxy/CDN): retry a few times with backoff before surfacing the error.
+                    e.errorCode in 2000..2999 && retries < 3 -> { retries++; handler.postDelayed({ player.prepare() }, 1500L * retries) }
+                    else -> error = "${e.errorCodeName}: ${e.cause?.message ?: e.message}"
+                }
+            }
+            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) { retries = 0; error = null } }
         }
         player.addListener(l)
-        onDispose { player.removeListener(l); player.release() }
+        onDispose { handler.removeCallbacksAndMessages(null); player.removeListener(l); player.release() }
     }
     LaunchedEffect(feedbackToken) { kotlinx.coroutines.delay(800); feedback = null }
     BackHandler(onBack = onClose)
@@ -133,7 +152,10 @@ fun PlayerScreen(candidate: VideoCandidate, proxy: ProxyNode?, onClose: () -> Un
         )
         Row(Modifier.safeDrawingPadding().fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
             TextButton(onClick = onClose) { Text("✕ Close", color = Color.White) }
-            TextButton(onClick = { showSeekDialog = true }) { Text("⏩ ${seekBack}s/${seekFwd}s", color = Color.White) }
+            Row {
+                TextButton(onClick = { showOptions = true }) { Text("⚙ Quality", color = Color.White) }
+                TextButton(onClick = { showSeekDialog = true }) { Text("⏩ ${seekBack}s/${seekFwd}s", color = Color.White) }
+            }
         }
         feedback?.let {
             Text(it, color = Color.White, modifier = Modifier.align(Alignment.Center).background(Color(0x99000000)).padding(horizontal = 16.dp, vertical = 8.dp))
@@ -143,6 +165,7 @@ fun PlayerScreen(candidate: VideoCandidate, proxy: ProxyNode?, onClose: () -> Un
         }
     }
 
+    if (showOptions) PlayerOptionsDialog(player, tracks) { showOptions = false }
     if (showSeekDialog) SeekDialog(seekBack, seekFwd, onDismiss = { showSeekDialog = false }) { b, f ->
         seekBack = b; seekFwd = f; settings.seekBackSec = b; settings.seekFwdSec = f; showSeekDialog = false
     }
@@ -171,5 +194,48 @@ private fun SeekDialog(back: Int, fwd: Int, onDismiss: () -> Unit, onSave: (Int,
         },
         confirmButton = { TextButton(onClick = { onSave(b.toIntOrNull() ?: back, f.toIntOrNull() ?: fwd) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun PlayerOptionsDialog(player: androidx.media3.exoplayer.ExoPlayer, tracks: Tracks, onDismiss: () -> Unit) {
+    val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+    val options = buildList {
+        groups.forEach { g ->
+            for (i in 0 until g.length) if (g.isTrackSupported(i)) {
+                val f = g.getTrackFormat(i)
+                add(Triple("${f.height}p · ${f.bitrate / 1000} kbps", g.mediaTrackGroup, i))
+            }
+        }
+    }.sortedByDescending { it.first.substringBefore('p').toIntOrNull() ?: 0 }
+    var speed by remember { mutableStateOf(player.playbackParameters.speed) }
+
+    fun params() = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Playback options") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text("Quality", style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                TextButton(onClick = { player.trackSelectionParameters = params().setForceHighestSupportedBitrate(true).build(); onDismiss() }) { Text("Highest (default)") }
+                TextButton(onClick = { player.trackSelectionParameters = params().setForceHighestSupportedBitrate(false).build(); onDismiss() }) { Text("Auto (adaptive)") }
+                options.forEach { (label, group, idx) ->
+                    TextButton(onClick = {
+                        player.trackSelectionParameters = params().setForceHighestSupportedBitrate(false)
+                            .setOverrideForType(TrackSelectionOverride(group, idx)).build()
+                        onDismiss()
+                    }) { Text(label) }
+                }
+                Text("Speed", style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { s ->
+                        androidx.compose.material3.FilterChip(selected = speed == s, onClick = { speed = s; player.setPlaybackSpeed(s) }, label = { Text("${s}x") })
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
 }

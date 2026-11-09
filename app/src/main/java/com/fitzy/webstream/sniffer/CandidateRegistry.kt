@@ -5,7 +5,8 @@ import java.net.URI
 /** Thread-safe, deduped, ranked list of sniffed videos (2e). */
 class CandidateRegistry(private val onChange: (List<VideoCandidate>) -> Unit = {}) {
     private val map = LinkedHashMap<String, VideoCandidate>()
-    private val sizes = HashMap<String, Pair<Long, Boolean>>() // survives clear(): re-visits keep sizes
+    private class Info(val size: Long?, val estimated: Boolean, val duration: Double?)
+    private val infos = HashMap<String, Info>() // survives clear(): re-visits keep sizes
 
     /** @return true if newly added. */
     @Synchronized
@@ -16,16 +17,16 @@ class CandidateRegistry(private val onChange: (List<VideoCandidate>) -> Unit = {
             if (c.headers.size > old.headers.size) map[key] = c // keep richer headers
             return false
         }
-        map[key] = sizes[key]?.let { c.copy(sizeBytes = it.first, sizeEstimated = it.second) } ?: c
+        map[key] = infos[key]?.let { c.copy(sizeBytes = it.size, sizeEstimated = it.estimated, durationSec = it.duration) } ?: c
         onChange(snapshot())
         return true
     }
 
     @Synchronized
-    fun update(url: String, size: Long, estimated: Boolean) {
+    fun update(url: String, size: Long? = null, estimated: Boolean = false, durationSec: Double? = null) {
         val key = normalize(url)
-        sizes[key] = size to estimated
-        map[key]?.let { map[key] = it.copy(sizeBytes = size, sizeEstimated = estimated); onChange(snapshot()) }
+        infos[key] = Info(size, estimated, durationSec)
+        map[key]?.let { map[key] = it.copy(sizeBytes = size, sizeEstimated = estimated, durationSec = durationSec); onChange(snapshot()) }
     }
 
     @Synchronized fun clear() { map.clear(); onChange(emptyList()) }

@@ -1,6 +1,8 @@
 package com.fitzy.webstream.player
 
 import android.content.Context
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.cache.CacheDataSource
@@ -10,6 +12,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import com.fitzy.webstream.network.HttpClients
 import com.fitzy.webstream.proxy.ProxyNode
 import com.fitzy.webstream.sniffer.VideoCandidate
@@ -35,7 +38,12 @@ object PlayerFactory {
             if (c.type == VideoType.HLS || c.type == VideoType.DASH) setMimeType(c.type.mime)
         }.build()
         return ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(dataSource))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(context).setDataSourceFactory(dataSource)
+                    .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6)) // ride out flaky proxies/CDNs
+            )
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
             .setLoadControl(load)
             .build()
             .apply {

@@ -18,7 +18,18 @@ import com.fitzy.webstream.proxy.ProxyType
 import com.fitzy.webstream.proxy.WebViewProxyManager
 import com.fitzy.webstream.sniffer.CandidateRegistry
 import com.fitzy.webstream.sniffer.VideoCandidate
+import com.fitzy.webstream.sniffer.AutoPlayDecision
+import com.fitzy.webstream.sniffer.AutoPlayPolicy
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.StateFlow
 
 sealed interface ProxyState {
@@ -44,6 +55,42 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val executor = ContextCompat.getMainExecutor(app)
 
     private val probing = HashSet<String>()
+    private val inFlight = AtomicInteger()
+    private val probeTick = MutableStateFlow(0)
+
+    // ---- auto-play ----
+    private val _autoPlay = MutableStateFlow(SettingsStore(app).autoPlay)
+    val autoPlay: StateFlow<Boolean> = _autoPlay
+    private val _chooser = MutableStateFlow(false)
+    val chooserRequest: StateFlow<Boolean> = _chooser
+    private val _pausePage = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val pausePage: SharedFlow<Unit> = _pausePage.asSharedFlow()
+    private var watchJob: Job? = null
+    private var autoFired = false
+
+    fun toggleAutoPlay() { _autoPlay.value = !_autoPlay.value; SettingsStore(getApplication()).autoPlay = _autoPlay.value }
+    fun consumeChooser() { _chooser.value = false }
+
+    /** Called on every main-frame navigation: reset sniffing and watch the new page for its main video. */
+    @OptIn(FlowPreview::class)
+    fun onPageStarted() {
+        registry.clear()
+        watchJob?.cancel(); autoFired = false
+        if (!_autoPlay.value) return
+        watchJob = viewModelScope.launch {
+            withTimeoutOrNull(25_000) {
+                // Wait until sniffing and size probes settle, then decide once per page.
+                combine(_candidates, probeTick) { l, _ -> l }.debounce(2_000).collect { list ->
+                    if (autoFired || _playing.value != null || inFlight.get() > 0) return@collect
+                    when (val d = AutoPlayPolicy.decide(list)) {
+                        is AutoPlayDecision.Play -> { autoFired = true; _pausePage.tryEmit(Unit); _playing.value = d.candidate }
+                        is AutoPlayDecision.Choose -> { autoFired = true; _chooser.value = true }
+                        AutoPlayDecision.None -> {}
+                    }
+                }
+            }
+        }
+    }
 
     private val settings = SettingsStore(app)
     private val _adEnabled = MutableStateFlow(settings.adBlock)
@@ -81,9 +128,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             _candidates.collect { list ->
                 list.forEach { c ->
                     if (c.sizeBytes == null && c.type != VideoType.BLOB && probing.add(CandidateRegistry.normalize(c.url))) {
+                        inFlight.incrementAndGet()
                         launch(Dispatchers.IO) {
-                            val r = SizeProbe(HttpClients.build(activeNode)).probe(c)
-                            if (r != null) registry.update(c.url, r.first, r.second)
+                            try {
+                                val r = SizeProbe(HttpClients.build(activeNode)).probe(c)
+                                if (r != null) registry.update(c.url, r.size, r.estimated, r.durationSec)
+                            } finally { inFlight.decrementAndGet(); probeTick.value++ }
                         }
                     }
                 }

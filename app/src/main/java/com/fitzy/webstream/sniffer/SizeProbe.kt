@@ -4,15 +4,16 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
+data class ProbeResult(val size: Long?, val estimated: Boolean, val durationSec: Double?)
+
 /** Resolves a candidate's size: Content-Length for files, bandwidth x duration for HLS. Blocking; call off-main. */
 class SizeProbe(client: OkHttpClient) {
     private val http = client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
 
-    /** @return (bytes, isEstimate) or null if unknown. */
-    fun probe(c: VideoCandidate): Pair<Long, Boolean>? = try {
+    fun probe(c: VideoCandidate): ProbeResult? = try {
         when (c.type) {
-            VideoType.MP4, VideoType.WEBM, VideoType.MKV -> contentLength(c)?.let { it to false }
-            VideoType.HLS -> hlsEstimate(c)?.let { it to true }
+            VideoType.MP4, VideoType.WEBM, VideoType.MKV -> contentLength(c)?.let { ProbeResult(it, false, null) }
+            VideoType.HLS -> hls(c)
             else -> null
         }
     } catch (_: Exception) { null }
@@ -32,12 +33,16 @@ class SizeProbe(client: OkHttpClient) {
     private fun text(c: VideoCandidate, url: String): String? =
         http.newCall(req(c, url).build()).execute().use { r -> if (r.isSuccessful) r.peekBody(2_000_000).string() else null }
 
-    private fun hlsEstimate(c: VideoCandidate): Long? {
+    private fun hls(c: VideoCandidate): ProbeResult? {
         val top = text(c, c.url) ?: return null
-        if (!HlsParser.isMaster(top)) return null // media playlist without bandwidth info
+        if (!HlsParser.isMaster(top)) {
+            val d = HlsParser.mediaDurationSec(top)
+            return if (d > 0) ProbeResult(null, true, d) else null
+        }
         val best = HlsParser.parseMaster(top, c.url).firstOrNull() ?: return null
-        val media = text(c, best.url) ?: return null
-        val dur = HlsParser.mediaDurationSec(media)
-        return if (dur > 0 && best.bandwidth > 0) HlsParser.estimateBytes(best.bandwidth, dur) else null
+        val dur = HlsParser.mediaDurationSec(text(c, best.url) ?: return null)
+        if (dur <= 0) return null
+        val size = if (best.bandwidth > 0) HlsParser.estimateBytes(best.bandwidth, dur) else null
+        return ProbeResult(size, true, dur)
     }
 }
