@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.fitzy.webstream.adblock.AdListManager
+import com.fitzy.webstream.adblock.AdShield
+import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.network.HttpClients
 import com.fitzy.webstream.sniffer.SizeProbe
 import com.fitzy.webstream.sniffer.VideoType
@@ -42,7 +45,22 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     private val probing = HashSet<String>()
 
+    private val settings = SettingsStore(app)
+    private val _adEnabled = MutableStateFlow(settings.adBlock)
+    val adEnabled: StateFlow<Boolean> = _adEnabled
+    private val _blocked = MutableStateFlow(0)
+    val blocked: StateFlow<Int> = _blocked
+    val shield = AdShield(enabled = { _adEnabled.value }, onBlocked = { _blocked.value = it })
+
+    fun toggleAdBlock() { _adEnabled.value = !_adEnabled.value; settings.adBlock = _adEnabled.value }
+
     init {
+        // Seed list first (fast), then refresh community lists in the background.
+        viewModelScope.launch(Dispatchers.Default) {
+            val mgr = AdListManager(app)
+            try { shield.engine = mgr.build() } catch (_: Exception) {}
+            try { if (mgr.updateIfStale()) shield.engine = mgr.build() } catch (_: Exception) {}
+        }
         // Resolve sizes for newly sniffed videos (through the active proxy so CDN geo rules match).
         viewModelScope.launch {
             _candidates.collect { list ->

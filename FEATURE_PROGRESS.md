@@ -46,13 +46,17 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 8b | Player: swipe short-seek + custom double-tap seconds per side | 3 | wip (coded; device test todo) | manual |
 | 8c | Force highest quality, CLOSEST_SYNC seek, 60s back buffer, SimpleCache | 2 | wip (coded; device test todo) | manual: seek speed, quality |
 | 8d | Auto clear cache/cookies on close + exit dialog | 3 | wip (coded; device test todo) | manual |
-| 9a | Aggressive ad blocker (ABP rules + cosmetic + scriptlets, own engine) | 2 | todo (awaiting vote) | unit: rule matcher fixtures |
-| 9b | Ad inspect/auto-skip + IMA/ad-gate stub so video starts without ads | 2 | todo | WebView test pages |
+| 9a | Aggressive ad blocker (ABP rules + cosmetic + scriptlets, own engine) | 2 | wip (engine+tests done, 31 unit tests pass; list download + real-site test todo) | unit: rule matcher fixtures |
+| 9b | Ad inspect/auto-skip + IMA/ad-gate stub so video starts without ads | 2 | wip (IMA/GPT stubs, skip-button + fast-forward JS, YouTube prune coded; real-site test todo) | WebView test pages |
 | 10a | Tabs (multi WebView) + long-press link/video -> new tab | 3 | todo | UI test |
 | 10b | Tabs as playlist queue | 3 | todo | UI test |
 | 10c | Bookmarks + favourites | 3 | todo | Room DAO test |
-| 11a | Ping-sorted countries + remember last + auto-fill best node | 2 | todo (awaiting proxy-source vote) | unit: ranking |
-| 12a | Video upscaling | 3 | todo (awaiting vote) | manual |
+| 11a | Ping-sorted countries + remember last + auto-fill best node (source: user subscription/list URL) | 2 | todo (approved) | unit: ranking |
+| 12a | Video upscaling: GL sharpen/Lanczos shader via Media3 effects, toggle | 3 | todo (approved) | manual |
+| 13a | Download manager (MP4/HLS) | 4 | todo (approved) | manual |
+| 13b | Desktop mode + UA switcher | 3 | todo (approved) | manual |
+| 13c | Per-site proxy rules | 3 | todo (approved) | unit: rule resolve |
+| 13d | Seek thumbnails + sleep timer | 3 | todo (approved) | manual |
 | ~~4d~~ | Remember last player per site | — | excluded | — |
 
 ## Global verification
@@ -60,5 +64,6 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
-Await user vote (ad-block engine, proxy source, upscaling, extra features) and device-test feedback on build 2. Then: 9a/9b ad engine, 10a-c tabs/bookmarks, 11a proxy ranking.
-Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI (no Hilt). AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1. CI uploads debug APK.
+Device-test build 3 (ad blocker). Then in order: 10a-c tabs (long-press -> new tab), playlist queue, bookmarks (Room); 11a proxy list URL + ping ranking + remember last; 12a sharpen shader; 13a-d extras.
+Unverified: community list URLs (easylist.to, uAssets) could not be reached from the build sandbox; engine perf on full EasyList (~80k rules) unmeasured; YouTube/IMA tricks are best-effort and sites change.
+Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI. AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1. CI uploads debug APK.

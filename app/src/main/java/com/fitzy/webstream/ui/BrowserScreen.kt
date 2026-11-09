@@ -41,6 +41,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.fitzy.webstream.adblock.AdShieldScript
 import com.fitzy.webstream.data.SessionCleaner
 import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.proxy.GeoTable
@@ -65,6 +66,8 @@ fun WebStreamApp(vm: BrowserViewModel) {
     val candidates by vm.candidates.collectAsState()
     val proxy by vm.proxy.collectAsState()
     val playing by vm.playing.collectAsState()
+    val adOn by vm.adEnabled.collectAsState()
+    val blockedCount by vm.blocked.collectAsState()
     var urlText by remember { mutableStateOf(HOME) }
     var showVideos by remember { mutableStateOf(false) }
     var showProxy by remember { mutableStateOf(false) }
@@ -77,7 +80,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             val ua = settings.userAgentString
-            webViewClient = object : SnifferWebViewClient(vm.registry, userAgent = { ua }) {
+            webViewClient = object : SnifferWebViewClient(vm.registry, shield = vm.shield, userAgent = { ua }) {
                 override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                     vm.registry.clear()
                     super.onPageStarted(view, url, favicon)
@@ -117,6 +120,14 @@ fun WebStreamApp(vm: BrowserViewModel) {
         } else emptyList()
         if (hadHandlers || activeCc != null) webView.reload()
     }
+    // In-page ad shield (popup block, overlay removal, video-ad skipping) while the blocker is on.
+    var shieldHandler by remember { mutableStateOf<ScriptHandler?>(null) }
+    LaunchedEffect(adOn) {
+        shieldHandler?.remove(); shieldHandler = null
+        if (adOn && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            shieldHandler = WebViewCompat.addDocumentStartJavaScript(webView, AdShieldScript.JS, setOf("*"))
+        }
+    }
     LaunchedEffect(Unit) { if (webView.url == null) webView.loadUrl(HOME) }
     DisposableEffect(Unit) { onDispose { webView.destroy() } }
     BackHandler(enabled = playing == null) { if (webView.canGoBack()) webView.goBack() else showExit = true }
@@ -145,6 +156,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
                 ProxyState.Off -> "🌐 No proxy"
             }
             AssistChip(onClick = { showProxy = true }, label = { Text(badge) })
+            AssistChip(onClick = { vm.toggleAdBlock(); webView.reload() }, label = { Text(if (adOn) "🛡 $blockedCount blocked" else "🛡 Ads off") })
         }
         AndroidView(factory = { webView }, modifier = Modifier.weight(1f).fillMaxWidth())
     }

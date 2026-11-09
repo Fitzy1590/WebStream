@@ -49,7 +49,7 @@ fun VideoSheet(items: List<VideoCandidate>, onPlay: (VideoCandidate) -> Unit, on
                 items(items, key = { it.url }) { c ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text("${c.type.name} · ${sizeLabel(c)} · ${host(c.url)}", style = MaterialTheme.typography.labelLarge)
+                            Text("${c.type.name} · ${sizeLabel(c)}${if (c.type != VideoType.HLS && c.type != VideoType.DASH && (c.sizeBytes ?: Long.MAX_VALUE) < 3_000_000) " · likely ad" else ""} · ${host(c.url)}", style = MaterialTheme.typography.labelLarge)
                             Text(c.url.substringBefore('?').substringAfterLast('/').ifEmpty { c.url }, maxLines = 1, style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { onPlay(c) }, enabled = c.type != VideoType.BLOB) {

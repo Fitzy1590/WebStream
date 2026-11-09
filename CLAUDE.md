@@ -14,6 +14,7 @@ Specs: `SPEC.md` (design) · `FEATURE_PROGRESS.md` (backlog/state). Read progres
 - `proxy/` Proxy store, `PROXY_OVERRIDE`, geo-coordinate table, DoH, WebRTC guard, health check.
 - `player/` Media3 pipeline, load control, cache, decoder fallback, PiP/background service.
 - `network/` Header bundle, proxy-aware data sources, external-player intent dispatcher, updater.
+- `adblock/` ABP-syntax filter engine (AdEngine), resource stubs (IMA/GPT), in-page shield JS, list manager.
 - `data/` Settings, session cleaner, (later) bookmarks/Room.
 - Dependency direction: ui -> (sniffer|proxy|player|network) -> domain models. Never ui <- engine.
 

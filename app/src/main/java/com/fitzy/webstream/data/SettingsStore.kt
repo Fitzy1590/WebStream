@@ -9,6 +9,9 @@ class SettingsStore(context: Context) {
     var autoClear: Boolean
         get() = p.getBoolean("autoClear", true)
         set(v) = p.edit().putBoolean("autoClear", v).apply()
+    var adBlock: Boolean
+        get() = p.getBoolean("adBlock", true)
+        set(v) = p.edit().putBoolean("adBlock", v).apply()
     var seekBackSec: Int
         get() = p.getInt("seekBack", 10)
         set(v) = p.edit().putInt("seekBack", v.coerceIn(1, 600)).apply()
