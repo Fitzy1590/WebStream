@@ -13,17 +13,17 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 ## Backlog (approved)
 | ID | Feature | Stage | Status | Verify |
 |---|---|---|---|---|
-| 1a | Country selector + custom HTTP/SOCKS5 | 1 | todo | unit: ProxyNode store/encrypt; UI: add/select node |
-| 1b | WebView PROXY_OVERRIDE + cleanup | 1 | todo | instrumented: exit IP via proxy; cleared on disconnect |
-| 1c | Geolocation spoof JS + coords table | 1 | todo | unit: table coverage; WebView test page returns mock coords |
+| 1a | Country selector + custom HTTP/SOCKS5 | 1 | wip (ProxyNode model+validation done; store/UI todo) | unit: ProxyNode store/encrypt; UI: add/select node |
+| 1b | WebView PROXY_OVERRIDE + cleanup | 1 | wip (WebViewProxyManager coded; device test todo) | instrumented: exit IP via proxy; cleared on disconnect |
+| 1c | Geolocation spoof JS + coords table | 1 | wip (GeoTable+JS done, unit-tested; WebView injection todo) | unit: table coverage; WebView test page returns mock coords |
 | 1d | DoH (Cloudflare/NextDNS/custom) | 2 | todo | unit: resolver w/ MockWebServer |
-| 1e | WebRTC leak guard | 1 | todo | WebView test: no host candidates when proxy on |
+| 1e | WebRTC leak guard | 1 | wip (JS done; injection todo) | WebView test: no host candidates when proxy on |
 | 1f | Proxy health check | 1 | todo | unit: latency/exit-country parse; timeout handled |
-| 2a | shouldInterceptRequest sniffing | 1 | todo | unit: regex/MIME fixtures |
-| 2b | Header capture/forwarding | 1 | todo | unit: candidate stores Referer/UA/Cookie |
-| 2c | Ad/popup shield | 1 | todo | unit: host match; popup w/o gesture blocked |
+| 2a | shouldInterceptRequest sniffing | 1 | wip (matcher+client done, unit-tested; HEAD MIME check todo) | unit: regex/MIME fixtures |
+| 2b | Header capture/forwarding | 1 | wip (HeaderCapture done, unit-tested) | unit: candidate stores Referer/UA/Cookie |
+| 2c | Ad/popup shield | 1 | wip (host blocklist done; popup/overlay JS todo) | unit: host match; popup w/o gesture blocked |
 | 2d | JS hooks fetch/XHR/MSE | 1 | todo | WebView test: hook posts events |
-| 2e | Dedupe + ranking | 1 | todo | unit: dedupe/rank fixtures |
+| 2e | Dedupe + ranking | 1 | wip (dedupe/rank done, unit-tested; size/duration todo) | unit: dedupe/rank fixtures |
 | 2f | HLS variant picker | 2 | todo | unit: master playlist parser |
 | 3a | Media3 + proxy data source + HW codec | 2 | todo | instrumented: HLS/DASH/MP4 through proxy |
 | 3b | LoadControl + SimpleCache | 2 | todo | unit: config values; cache hit on replay |
@@ -49,6 +49,7 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
-Stage 1: proxy/ + sniffer/ core. Start with pure-Kotlin units (VideoUrlMatcher, ProxyNode, geo table) + unit tests, then WebView wiring.
+Stage 1 remaining: (1) inject PageScripts via `WebViewCompat.addDocumentStartJavaScript` in a WebView host; (2) 2d JS hooks + `addWebMessageListener`; (3) ProxyStore (EncryptedSharedPreferences) + 1f health check; (4) HEAD MIME check; (5) popup/overlay JS for 2c; (6) SOCKS5 auth local forwarder.
+Done so far: unit tests 17 pass (`./gradlew check assembleDebug` green).
 
-Env notes: Android SDK at /opt/android-sdk (set `sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. No Hilt: manual DI to keep scaffold lean. Versions: AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1.
+Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI (no Hilt). AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1.
