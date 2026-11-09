@@ -42,6 +42,17 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 7b | Video picker sheet + fullscreen transition | 3 | wip (sheet coded; no transition yet) | UI test: select -> player |
 | 7c | Tabs, bookmarks, history | 3 | todo | unit: Room DAO; UI: tab switch |
 | 7d | Chromecast/DLNA | 4 | todo | manual: cast to device |
+| 8a | Video size in list + largest first (HEAD / HLS estimate) | 2 | wip (coded+unit-tested; device test todo) | unit: HlsParser, registry sort |
+| 8b | Player: swipe short-seek + custom double-tap seconds per side | 3 | wip (coded; device test todo) | manual |
+| 8c | Force highest quality, CLOSEST_SYNC seek, 60s back buffer, SimpleCache | 2 | wip (coded; device test todo) | manual: seek speed, quality |
+| 8d | Auto clear cache/cookies on close + exit dialog | 3 | wip (coded; device test todo) | manual |
+| 9a | Aggressive ad blocker (ABP rules + cosmetic + scriptlets, own engine) | 2 | todo (awaiting vote) | unit: rule matcher fixtures |
+| 9b | Ad inspect/auto-skip + IMA/ad-gate stub so video starts without ads | 2 | todo | WebView test pages |
+| 10a | Tabs (multi WebView) + long-press link/video -> new tab | 3 | todo | UI test |
+| 10b | Tabs as playlist queue | 3 | todo | UI test |
+| 10c | Bookmarks + favourites | 3 | todo | Room DAO test |
+| 11a | Ping-sorted countries + remember last + auto-fill best node | 2 | todo (awaiting proxy-source vote) | unit: ranking |
+| 12a | Video upscaling | 3 | todo (awaiting vote) | manual |
 | ~~4d~~ | Remember last player per site | — | excluded | — |
 
 ## Global verification
@@ -49,8 +60,5 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
-First testable build (browser + sniffer badge + proxy sheet + in-app player) compiles; NOT yet device-tested. Fix issues from the user's device test first.
-Then: 2d JS hooks, 1f health check, SOCKS5 auth forwarder, HEAD MIME check, popup/overlay JS, then Stage 2 (external player launcher, cache, subtitles, 2f, 1d).
-Known gaps: no PiP/background audio, no gestures, no external player, HTTP proxy auth via onReceivedHttpAuthRequest untested, cleartext allowed.
-
-Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI (no Hilt). AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1. CI uploads the debug APK artifact.
+Await user vote (ad-block engine, proxy source, upscaling, extra features) and device-test feedback on build 2. Then: 9a/9b ad engine, 10a-c tabs/bookmarks, 11a proxy ranking.
+Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI (no Hilt). AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1. CI uploads debug APK.

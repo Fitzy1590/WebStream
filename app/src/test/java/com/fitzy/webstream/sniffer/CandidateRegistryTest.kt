@@ -30,3 +30,18 @@ class CandidateRegistryTest {
         assertEquals("x", r.snapshot().single().headers["Referer"])
     }
 }
+
+class CandidateRegistrySizeTest {
+    @Test fun largestFirstAndSizeSurvivesClear() {
+        val r = CandidateRegistry()
+        r.add(VideoCandidate("https://a.com/small.mp4", VideoType.MP4))
+        r.add(VideoCandidate("https://a.com/big.mp4", VideoType.MP4))
+        r.add(VideoCandidate("https://a.com/m.m3u8", VideoType.HLS))
+        r.update("https://a.com/small.mp4", 1_000, false)
+        r.update("https://a.com/big.mp4", 9_000_000, false)
+        r.update("https://a.com/m.m3u8", 500_000, true)
+        assertEquals(listOf("big.mp4", "m.m3u8", "small.mp4"), r.snapshot().map { it.url.substringAfterLast('/') })
+        r.clear(); r.add(VideoCandidate("https://a.com/big.mp4", VideoType.MP4))
+        assertEquals(9_000_000L, r.snapshot().single().sizeBytes)
+    }
+}

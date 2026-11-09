@@ -16,4 +16,7 @@ data class VideoCandidate(
     /** Headers to forward to the player (Referer, User-Agent, Cookie, Origin, Authorization). */
     val headers: Map<String, String> = emptyMap(),
     val foundAtMs: Long = System.currentTimeMillis(),
+    /** Content size in bytes; for HLS an estimate (bandwidth x duration). */
+    val sizeBytes: Long? = null,
+    val sizeEstimated: Boolean = false,
 )

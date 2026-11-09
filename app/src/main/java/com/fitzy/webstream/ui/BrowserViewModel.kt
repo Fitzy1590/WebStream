@@ -3,6 +3,12 @@ package com.fitzy.webstream.ui
 import android.app.Application
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.fitzy.webstream.network.HttpClients
+import com.fitzy.webstream.sniffer.SizeProbe
+import com.fitzy.webstream.sniffer.VideoType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.fitzy.webstream.proxy.ProxyNode
 import com.fitzy.webstream.proxy.ProxyStore
 import com.fitzy.webstream.proxy.ProxyType
@@ -33,6 +39,24 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val manager = WebViewProxyManager()
     private val store = ProxyStore(app)
     private val executor = ContextCompat.getMainExecutor(app)
+
+    private val probing = HashSet<String>()
+
+    init {
+        // Resolve sizes for newly sniffed videos (through the active proxy so CDN geo rules match).
+        viewModelScope.launch {
+            _candidates.collect { list ->
+                list.forEach { c ->
+                    if (c.sizeBytes == null && c.type != VideoType.BLOB && probing.add(CandidateRegistry.normalize(c.url))) {
+                        launch(Dispatchers.IO) {
+                            val r = SizeProbe(HttpClients.build(activeNode)).probe(c)
+                            if (r != null) registry.update(c.url, r.first, r.second)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     val savedNode: ProxyNode? get() = store.load()
     val activeNode: ProxyNode? get() = (_proxy.value as? ProxyState.Active)?.node

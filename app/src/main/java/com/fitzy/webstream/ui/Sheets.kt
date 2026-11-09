@@ -49,7 +49,7 @@ fun VideoSheet(items: List<VideoCandidate>, onPlay: (VideoCandidate) -> Unit, on
                 items(items, key = { it.url }) { c ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text("${c.type.name} · ${host(c.url)}", style = MaterialTheme.typography.labelLarge)
+                            Text("${c.type.name} · ${sizeLabel(c)} · ${host(c.url)}", style = MaterialTheme.typography.labelLarge)
                             Text(c.url.substringBefore('?').substringAfterLast('/').ifEmpty { c.url }, maxLines = 1, style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { onPlay(c) }, enabled = c.type != VideoType.BLOB) {
@@ -60,6 +60,16 @@ fun VideoSheet(items: List<VideoCandidate>, onPlay: (VideoCandidate) -> Unit, on
             }
         }
     }
+}
+
+private fun sizeLabel(c: VideoCandidate): String {
+    val b = c.sizeBytes ?: return "size ?"
+    val v = when {
+        b >= 1L shl 30 -> "%.2f GB".format(b / 1073741824.0)
+        b >= 1L shl 20 -> "%.1f MB".format(b / 1048576.0)
+        else -> "%d KB".format(b / 1024)
+    }
+    return if (c.sizeEstimated) "~$v" else v
 }
 
 private fun host(url: String) = try { URI(url).host ?: url } catch (_: Exception) { url }

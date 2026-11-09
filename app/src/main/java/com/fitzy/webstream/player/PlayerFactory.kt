@@ -3,7 +3,9 @@ package com.fitzy.webstream.player
 import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -16,12 +18,17 @@ import com.fitzy.webstream.sniffer.VideoType
 object PlayerFactory {
     @androidx.annotation.OptIn(UnstableApi::class)
     fun create(context: Context, c: VideoCandidate, proxy: ProxyNode?): ExoPlayer {
-        val dataSource = OkHttpDataSource.Factory(HttpClients.build(proxy)).setDefaultRequestProperties(c.headers)
+        val upstream = OkHttpDataSource.Factory(HttpClients.build(proxy)).setDefaultRequestProperties(c.headers)
+        val dataSource = CacheDataSource.Factory()
+            .setCache(PlayerCache.get(context))
+            .setUpstreamDataSourceFactory(upstream)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val renderers = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 90_000, 1_500, 4_000)
+            .setBufferDurationsMs(50_000, 120_000, 1_500, 4_000)
+            .setBackBuffer(60_000, true) // keep 60s behind playhead for instant rewinds
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
         val item = MediaItem.Builder().setUri(c.url).apply {
@@ -31,6 +38,13 @@ object PlayerFactory {
             .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(dataSource))
             .setLoadControl(load)
             .build()
-            .apply { setMediaItem(item); prepare(); playWhenReady = true }
+            .apply {
+                setSeekParameters(SeekParameters.CLOSEST_SYNC) // snap to keyframes: much faster seeks
+                // Always pick the highest supported quality instead of ramping up from the lowest.
+                trackSelectionParameters = trackSelectionParameters.buildUpon()
+                    .setForceHighestSupportedBitrate(true)
+                    .build()
+                setMediaItem(item); prepare(); playWhenReady = true
+            }
     }
 }

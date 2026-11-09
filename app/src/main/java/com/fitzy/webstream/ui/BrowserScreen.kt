@@ -1,6 +1,7 @@
 package com.fitzy.webstream.ui
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.net.Uri
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +41,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.fitzy.webstream.data.SessionCleaner
+import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.proxy.GeoTable
 import com.fitzy.webstream.proxy.PageScripts
 import com.fitzy.webstream.sniffer.SnifferWebViewClient
@@ -63,6 +68,9 @@ fun WebStreamApp(vm: BrowserViewModel) {
     var urlText by remember { mutableStateOf(HOME) }
     var showVideos by remember { mutableStateOf(false) }
     var showProxy by remember { mutableStateOf(false) }
+    var showExit by remember { mutableStateOf(false) }
+    val prefs = remember { SettingsStore(context) }
+    var autoClear by remember { mutableStateOf(prefs.autoClear) }
 
     val webView = remember {
         WebView(context).apply {
@@ -111,7 +119,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
     }
     LaunchedEffect(Unit) { if (webView.url == null) webView.loadUrl(HOME) }
     DisposableEffect(Unit) { onDispose { webView.destroy() } }
-    BackHandler(enabled = playing == null && webView.canGoBack()) { webView.goBack() }
+    BackHandler(enabled = playing == null) { if (webView.canGoBack()) webView.goBack() else showExit = true }
 
     if (playing != null) {
         PlayerScreen(playing!!, vm.activeNode) { vm.play(null) }
@@ -143,4 +151,34 @@ fun WebStreamApp(vm: BrowserViewModel) {
 
     if (showVideos) VideoSheet(candidates, onPlay = { showVideos = false; vm.play(it) }, onDismiss = { showVideos = false })
     if (showProxy) ProxySheet(proxy, vm.savedNode, onConnect = vm::connect, onDisconnect = vm::disconnect, onDismiss = { showProxy = false })
+
+
+    if (showExit) {
+        fun exit(clearNow: Boolean) {
+            prefs.autoClear = autoClear
+            if (clearNow) {
+                SessionCleaner.clearWebView(webView)
+                SessionCleaner.clearGlobal(context)
+                vm.registry.clear()
+            }
+            (context as? Activity)?.finish() // onDestroy also clears when auto-clear is on
+        }
+        AlertDialog(
+            onDismissRequest = { showExit = false },
+            title = { Text("Close WebStream?") },
+            text = {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(autoClear, { autoClear = it })
+                    Text("Always clear cache & cookies on close")
+                }
+            },
+            confirmButton = { TextButton(onClick = { exit(true) }) { Text("Clear session & exit") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showExit = false }) { Text("Cancel") }
+                    TextButton(onClick = { exit(false) }) { Text("Exit") }
+                }
+            },
+        )
+    }
 }
