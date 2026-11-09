@@ -79,7 +79,7 @@ fun PlayerScreen(candidate: VideoCandidate, onClose: () -> Unit) {
             override fun onPlayerError(e: PlaybackException) {
                 when {
                     e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> { player.seekToDefaultPosition(); player.prepare() }
-                    // Network hiccup (proxy/CDN): retry a few times with backoff before surfacing the error.
+                    // Network hiccup (CDN/Wi-Fi): retry a few times with backoff before surfacing the error.
                     e.errorCode in 2000..2999 && retries < 3 -> { retries++; handler.postDelayed({ player.prepare() }, 1500L * retries) }
                     else -> error = "${e.errorCodeName}: ${e.cause?.message ?: e.message}"
                 }

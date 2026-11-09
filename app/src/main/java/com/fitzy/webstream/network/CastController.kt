@@ -99,7 +99,7 @@ class CastController(private val ctx: Context, clientProvider: () -> OkHttpClien
         router?.selectRoute(route)
     }
 
-    /** DASH goes direct (no manifest rewriting); everything else is relayed with captured headers and the active proxy. */
+    /** DASH goes direct (no manifest rewriting); everything else is relayed with captured headers. */
     private fun castUrl(c: VideoCandidate): String {
         if (c.type == VideoType.DASH) return c.url
         val ip = CastRelay.localIp() ?: error("Connect to the same Wi-Fi as your TV")
