@@ -10,7 +10,6 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.view.View
 import android.webkit.GeolocationPermissions
-import android.webkit.HttpAuthHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -61,8 +60,8 @@ import com.fitzy.webstream.adblock.AdShieldScript
 import com.fitzy.webstream.data.SessionCleaner
 import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.network.Downloader
-import com.fitzy.webstream.proxy.GeoTable
-import com.fitzy.webstream.proxy.PageScripts
+import com.fitzy.webstream.network.TorrentLauncher
+import com.fitzy.webstream.network.TorrentResult
 import com.fitzy.webstream.sniffer.SnifferWebViewClient
 import com.fitzy.webstream.sniffer.VideoCandidate
 import com.fitzy.webstream.sniffer.VideoType
@@ -88,7 +87,6 @@ private fun folderLabel(tree: String?): String? = tree?.let {
 fun WebStreamApp(vm: BrowserViewModel) {
     val context = LocalContext.current
     val candidates by vm.candidates.collectAsState()
-    val proxy by vm.proxy.collectAsState()
     val playing by vm.playing.collectAsState()
     val adOn by vm.adEnabled.collectAsState()
     val blockedCount by vm.blocked.collectAsState()
@@ -107,7 +105,9 @@ fun WebStreamApp(vm: BrowserViewModel) {
     var showHome by remember { mutableStateOf(true) }
     var menuOpen by remember { mutableStateOf(false) }
     var showVideos by remember { mutableStateOf(false) }
-    var showProxy by remember { mutableStateOf(false) }
+    var torrentLink by remember { mutableStateOf<String?>(null) }
+    var torrentPaste by remember { mutableStateOf(false) }
+    var torrentMissing by remember { mutableStateOf(false) }
     var showExit by remember { mutableStateOf(false) }
     var showAds by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -148,20 +148,21 @@ fun WebStreamApp(vm: BrowserViewModel) {
                 override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                     url?.let { urlText = it }
                 }
-                // Only http(s); block intent:// and other custom-scheme redirects.
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    request.url.scheme?.lowercase() !in setOf("http", "https")
-                override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String, realm: String?) {
-                    val n = vm.activeNode
-                    if (n != null && n.hasAuth && host == n.host) handler.proceed(n.username, n.password.orEmpty())
-                    else super.onReceivedHttpAuthRequest(view, handler, host, realm)
+                // Magnet links go to the torrent app; other non-http(s) schemes (intent://, etc.) are blocked.
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val scheme = request.url.scheme?.lowercase()
+                    if (scheme == "magnet") { torrentLink = request.url.toString(); return true }
+                    return scheme !in setOf("http", "https")
                 }
+            }
+            // .torrent files the page tries to download are handed to the torrent app instead.
+            setDownloadListener { url, _, _, mime, _ ->
+                if (mime.equals("application/x-bittorrent", true) || TorrentLauncher.isTorrentLink(url)) torrentLink = url
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onReceivedTitle(view: WebView, title: String?) { pageTitle = title.orEmpty() }
-                // Grant geolocation only while spoofing is active (script supplies the fake position).
                 override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
-                    callback.invoke(origin, vm.activeNode != null, false)
+                    callback.invoke(origin, false, false)
                 }
             }
         }
@@ -174,22 +175,9 @@ fun WebStreamApp(vm: BrowserViewModel) {
         webView.loadUrl(u)
     }
     fun goHome() { showHome = true; urlText = ""; pageTitle = "" }
+    fun openTorrent(link: String) { if (TorrentLauncher.open(context, link) == TorrentResult.NO_APP) torrentMissing = true }
     fun back() { if (!showHome) { if (webView.canGoBack()) webView.goBack() else goHome() } }
 
-    // Inject spoof/guard scripts when a proxy is active; reload so they apply.
-    var handlers by remember { mutableStateOf(emptyList<ScriptHandler>()) }
-    val activeCc = (proxy as? ProxyState.Active)?.node?.countryCode
-    LaunchedEffect(activeCc) {
-        val hadHandlers = handlers.isNotEmpty()
-        handlers.forEach { it.remove() }
-        handlers = if (activeCc != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            listOfNotNull(
-                GeoTable[activeCc]?.let { WebViewCompat.addDocumentStartJavaScript(webView, PageScripts.geoSpoof(it), setOf("*")) },
-                WebViewCompat.addDocumentStartJavaScript(webView, PageScripts.WEBRTC_GUARD, setOf("*")),
-            )
-        } else emptyList()
-        if ((hadHandlers || activeCc != null) && !showHome) webView.reload()
-    }
     // In-page ad shield (popup block, overlay removal, video-ad skipping) while the blocker is on.
     var shieldHandler by remember { mutableStateOf<ScriptHandler?>(null) }
     LaunchedEffect(adOn) {
@@ -204,7 +192,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
     BackHandler(enabled = playing == null) { if (showHome) showExit = true else back() }
 
     if (playing != null) {
-        PlayerScreen(playing!!, vm.activeNode) { vm.play(null) }
+        PlayerScreen(playing!!) { vm.play(null) }
         return
     }
 
@@ -227,19 +215,13 @@ fun WebStreamApp(vm: BrowserViewModel) {
                     DropdownMenuItem(text = { Text("⟳ Reload") }, onClick = { menuOpen = false; if (!showHome) webView.reload() })
                     DropdownMenuItem(text = { Text("🕘 History") }, onClick = { menuOpen = false; vm.refreshLibrary(); showHistory = true })
                     DropdownMenuItem(text = { Text("⬇ Downloads") }, onClick = { menuOpen = false; vm.refreshLibrary(); showDownloads = true })
+                    DropdownMenuItem(text = { Text("🧲 Open magnet / torrent link") }, onClick = { menuOpen = false; torrentPaste = true })
                     DropdownMenuItem(text = { Text("📺 Cast control") }, onClick = { menuOpen = false; castTarget = null; showCast = true })
                 }
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip(onClick = { showVideos = true }, label = { Text("🎬 ${candidates.size} Videos Found") })
-            val badge = when (val p = proxy) {
-                is ProxyState.Active -> "${GeoTable[p.node.countryCode]?.flag.orEmpty()} ${p.node.countryCode} Proxy Active"
-                ProxyState.Connecting -> "Connecting…"
-                is ProxyState.Error -> "⚠ Proxy error"
-                ProxyState.Off -> "🌐 No proxy"
-            }
-            AssistChip(onClick = { showProxy = true }, label = { Text(badge) })
             AssistChip(onClick = vm::toggleAutoPlay, label = { Text(if (autoOn) "▶ Auto-play: on" else "▶ Auto-play: off") })
             AssistChip(onClick = { vm.refreshAdInfo(); showAds = true }, label = { Text(if (adOn) "🛡 $blockedCount blocked" else "🛡 Ads off") })
         }
@@ -287,15 +269,17 @@ fun WebStreamApp(vm: BrowserViewModel) {
             defaultName = pageTitle.ifBlank { c.url.substringBefore('?').substringAfterLast('/').substringBeforeLast('.') }.ifBlank { "video" }.take(80),
             folderLabel = folderLabel(treeUri),
             lastHeight = prefs.lastDownloadHeight,
+            initialThreads = prefs.downloadThreads,
             onPickFolder = { pickFolder.launch(null) },
-            onStart = { name, variantUrl, height ->
+            onStart = { name, variantUrl, height, threads ->
                 val t = treeUri
                 if (t != null) {
                     if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                         notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                     prefs.lastDownloadHeight = height
-                    vm.startDownload(c, name, variantUrl, t)
+                    prefs.downloadThreads = threads
+                    vm.startDownload(c, name, variantUrl, t, threads)
                     downloadTarget = null
                     vm.refreshLibrary()
                     showDownloads = true
@@ -326,7 +310,32 @@ fun WebStreamApp(vm: BrowserViewModel) {
         enabled = adOn, blocked = blockedCount, info = adInfo, top = vm.shield.topBlocked(12),
         onToggle = { vm.toggleAdBlock(); if (!showHome) webView.reload() }, onUpdate = vm::updateLists, onDismiss = { showAds = false },
     )
-    if (showProxy) ProxySheet(proxy, vm.savedNode, onConnect = vm::connect, onDisconnect = vm::disconnect, onDismiss = { showProxy = false })
+    torrentLink?.let { link ->
+        AlertDialog(
+            onDismissRequest = { torrentLink = null },
+            title = { Text("Open in torrent app?") },
+            text = { Text(link.take(200)) },
+            confirmButton = { TextButton(onClick = { torrentLink = null; openTorrent(link) }) { Text("Open") } },
+            dismissButton = { TextButton(onClick = { torrentLink = null }) { Text("Cancel") } },
+        )
+    }
+    if (torrentPaste) {
+        var link by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { torrentPaste = false },
+            title = { Text("Open magnet / torrent link") },
+            text = { OutlinedTextField(link, { link = it }, label = { Text("magnet:?xt=… or https://…/file.torrent") }, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = { TextButton(onClick = { torrentPaste = false; if (TorrentLauncher.isTorrentLink(link.trim())) openTorrent(link.trim()) }, enabled = TorrentLauncher.isTorrentLink(link.trim())) { Text("Open") } },
+            dismissButton = { TextButton(onClick = { torrentPaste = false }) { Text("Cancel") } },
+        )
+    }
+    if (torrentMissing) AlertDialog(
+        onDismissRequest = { torrentMissing = false },
+        title = { Text("No torrent app found") },
+        text = { Text("Install Flud (or any torrent app such as LibreTorrent) to open magnet and .torrent links.") },
+        confirmButton = { TextButton(onClick = { torrentMissing = false; TorrentLauncher.installFlud(context) }) { Text("Get Flud") } },
+        dismissButton = { TextButton(onClick = { torrentMissing = false }) { Text("Cancel") } },
+    )
 
     if (showExit) {
         fun exit(clearNow: Boolean) {

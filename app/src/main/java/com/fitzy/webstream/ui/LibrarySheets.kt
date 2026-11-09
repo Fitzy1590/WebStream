@@ -19,6 +19,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,11 +63,13 @@ fun DownloadSheet(
     folderLabel: String?,
     lastHeight: Int,
     onPickFolder: () -> Unit,
-    onStart: (name: String, variantUrl: String?, height: Int) -> Unit,
+    initialThreads: Int,
+    onStart: (name: String, variantUrl: String?, height: Int, threads: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(defaultName) }
     var chosen by remember(variants) { mutableIntStateOf(0) } // 0 = highest (variants are sorted best-first)
+    var threads by remember { mutableIntStateOf(initialThreads) }
     LaunchedEffect(variants) {
         if (!variants.isNullOrEmpty() && lastHeight > 0) chosen = variants.indices.minByOrNull { abs(variants[it].height - lastHeight) } ?: 0
     }
@@ -89,6 +92,13 @@ fun DownloadSheet(
                 }
             }
 
+            Text("Threads (parallel connections): $threads", style = MaterialTheme.typography.labelLarge)
+            Slider(value = threads.toFloat(), onValueChange = { threads = it.toInt() }, valueRange = 1f..32f, steps = 30)
+            Text(
+                if (c.type == VideoType.HLS) "Segments are fetched $threads at a time." else "Files are split into 4 MB chunks fetched over $threads connections (if the server allows it).",
+                style = MaterialTheme.typography.bodySmall,
+            )
+
             Text("Save to", style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(folderLabel ?: "No folder chosen yet", modifier = Modifier.weight(1f))
@@ -99,7 +109,7 @@ fun DownloadSheet(
                 enabled = folderLabel != null && name.isNotBlank() && (c.type != VideoType.HLS || variants != null),
                 onClick = {
                     val v = variants?.getOrNull(chosen)
-                    onStart(name.trim(), v?.url, if (chosen == 0) 0 else v?.height ?: 0)
+                    onStart(name.trim(), v?.url, if (chosen == 0) 0 else v?.height ?: 0, threads)
                 },
             ) { Text("Start download") }
         }
@@ -129,7 +139,7 @@ fun DownloadsSheet(
                         DlState.QUEUED, DlState.RUNNING -> {
                             if (t.progress >= 0) LinearProgressIndicator(progress = { t.progress }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("${fmtSize(t.bytes)}" + if (t.progress >= 0) " · ${(t.progress * 100).toInt()}%" else "", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                Text(fmtSize(t.bytes) + (if (t.progress >= 0) " · ${(t.progress * 100).toInt()}%" else "") + " · ${"%.1f".format(t.speedBps / 1048576.0)} MB/s · ${t.threads} thr", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { onCancel(t.id) }) { Text("Cancel") }
                             }
                         }
@@ -221,7 +231,7 @@ fun CastSheet(controller: CastController, target: VideoCandidate?, title: String
                 if (target == null) Text("Pick a video with 📺 in the videos list first.", style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                "Phone and TV must be on the same Wi-Fi. Streams are relayed through this phone so cookies, Referer headers and your proxy still apply, " +
+                "Phone and TV must be on the same Wi-Fi. Streams are relayed through this phone so cookies and Referer headers still apply, " +
                     "so keep the app open while casting. DASH streams are sent directly without headers.",
                 style = MaterialTheme.typography.bodySmall,
             )

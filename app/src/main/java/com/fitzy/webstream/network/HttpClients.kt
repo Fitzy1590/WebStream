@@ -1,24 +1,23 @@
 package com.fitzy.webstream.network
 
-import com.fitzy.webstream.proxy.ProxyNode
-import com.fitzy.webstream.proxy.ProxyType
-import okhttp3.Credentials
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
-import java.net.InetSocketAddress
-import java.net.Proxy
+import okhttp3.Protocol
+import java.util.concurrent.TimeUnit
 
 object HttpClients {
-    /** OkHttp client routed through [node] (used by the player so playback follows the geo-route). */
-    fun build(node: ProxyNode?): OkHttpClient {
-        val b = OkHttpClient.Builder()
-        if (node != null) {
-            val type = if (node.type == ProxyType.SOCKS5) Proxy.Type.SOCKS else Proxy.Type.HTTP
-            b.proxy(Proxy(type, InetSocketAddress.createUnresolved(node.host, node.port)))
-            if (node.hasAuth && node.type == ProxyType.HTTP) {
-                val cred = Credentials.basic(node.username.orEmpty(), node.password.orEmpty())
-                b.proxyAuthenticator { _, resp -> resp.request.newBuilder().header("Proxy-Authorization", cred).build() }
-            }
-        }
-        return b.build()
+    /** Shared client (HTTP/2) for sniffing, playback and casting. */
+    val base: OkHttpClient by lazy {
+        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     }
+
+    /**
+     * Download client. HTTP/1.1 only on purpose: HTTP/2 would multiplex every parallel range request over ONE
+     * connection, defeating per-connection CDN throttling. With HTTP/1.1 each thread gets its own TCP connection.
+     */
+    fun fast(threads: Int): OkHttpClient = base.newBuilder()
+        .protocols(listOf(Protocol.HTTP_1_1))
+        .connectionPool(ConnectionPool(threads.coerceIn(2, 64), 5, TimeUnit.MINUTES))
+        .retryOnConnectionFailure(true)
+        .build()
 }

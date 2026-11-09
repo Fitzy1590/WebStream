@@ -14,14 +14,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import com.fitzy.webstream.network.HttpClients
-import com.fitzy.webstream.proxy.ProxyNode
 import com.fitzy.webstream.sniffer.VideoCandidate
 import com.fitzy.webstream.sniffer.VideoType
 
 object PlayerFactory {
     @androidx.annotation.OptIn(UnstableApi::class)
-    fun create(context: Context, c: VideoCandidate, proxy: ProxyNode?): ExoPlayer {
-        val upstream = OkHttpDataSource.Factory(HttpClients.build(proxy)).setDefaultRequestProperties(c.headers)
+    fun create(context: Context, c: VideoCandidate): ExoPlayer {
+        val upstream = OkHttpDataSource.Factory(HttpClients.base).setDefaultRequestProperties(c.headers)
         val dataSource = CacheDataSource.Factory()
             .setCache(PlayerCache.get(context))
             .setUpstreamDataSourceFactory(upstream)

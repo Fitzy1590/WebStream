@@ -1,44 +1,9 @@
 # WebStream Technical Spec
 
-Scope: all ★ MVP + extras 1d,1e,1f,2d,2e,2f,3d,3e,4c,5c,7c,7d (4d excluded). minSdk 26, targetSdk 35.
+Scope: see FEATURE_PROGRESS.md (geo/proxy removed). minSdk 26, targetSdk 35.
 
-## 1. Geo-Routing
-
-### Proxy model
-```kotlin
-data class ProxyNode(id, label, countryCode, type: HTTP|SOCKS5, host, port, username?, password?)
-```
-- User-supplied nodes only; presets are a JSON format (`countryCode`, host, port, type) with no bundled free proxies.
-- Credentials in `EncryptedSharedPreferences` (Keystore-backed). Never logged.
-
-### WebView `PROXY_OVERRIDE`
-- Check `WebViewFeature.isFeatureSupported(PROXY_OVERRIDE)`; else show "proxy unsupported" and block browsing in proxy mode (fail closed, no silent direct traffic).
-- `ProxyController.getInstance().setProxyOverride(ProxyConfig.Builder().addProxyRule("http://host:port"|"socks5://host:port").build(), executor, onApplied)`.
-- Authenticated proxies: handle via `WebViewClient.onReceivedHttpAuthRequest` (HTTP) ; SOCKS5 auth unsupported by Chromium, so route via an in-app local forwarder (127.0.0.1) that performs upstream auth.
-- Disconnect: `clearProxyOverride`, reload tabs, clear proxy-bound cache. Also clear on app teardown.
-- Bypass rules: `addBypassRule("localhost")`, and the update host (GitHub) goes direct.
-
-### Geolocation spoofing
-- Table `countryCode -> (lat, lon, accuracy)` (capital city centroid + small jitter).
-- Injected at `document_start` (`WebViewCompat.addDocumentStartJavaScript`) overriding `navigator.geolocation.getCurrentPosition/watchPosition`; also override `Intl.DateTimeFormat().resolvedOptions().timeZone` and `navigator.language` to match the country.
-- WebView geolocation permission prompt auto-granted only when spoofing is on.
-- Limitation: JS-level only; does not alter server-side IP geolocation.
-
-### DoH (1d)
-- OkHttp `DnsOverHttps` for app-originated traffic (player, health check, updater). Providers: Cloudflare, NextDNS (user ID), custom URL.
-- WebView DNS: with a proxy active, the proxy resolves (SOCKS5h / HTTP CONNECT), so no leak. Without proxy, WebView uses system DNS; DoH there is best-effort and documented as such.
-
-### WebRTC leak guard (1e)
-- Document-start JS stubs `RTCPeerConnection` (or forces `iceTransportPolicy:'relay'`) when proxy is active.
-- Toggle in settings; default on when proxy active.
-
-### Health check (1f)
-- Before connect: HTTPS GET to a lightweight IP-echo endpoint through the node (5s timeout). Report latency, exit IP, exit country. Warn if exit country != selected.
-
-### ExoPlayer proxy integration
-- `OkHttpDataSource.Factory` with `OkHttpClient.proxy(Proxy)` / `ProxySelector`, plus `Authenticator` for credentials; DoH `dns`.
-- HLS/DASH: the same factory is used for manifest and segments so every request goes through the proxy.
-- Player proxy state follows the global proxy state; changing it rebuilds the data source factory and re-prepares at the current position.
+## 1. Geo-Routing — REMOVED
+Proxy routing, geolocation spoofing, WebRTC guard, DoH and proxy health checks were removed at the user's request (Nov 2026). Do not re-add.
 
 ## 2. Video Sniffer
 
@@ -96,8 +61,7 @@ MIME: `application/x-mpegURL` (m3u8), `application/dash+xml` (mpd), `video/mp4`,
 | System chooser | — | `Intent.createChooser`, data + MIME only |
 
 - Prefer explicit package; if missing, fall back to chooser. Declare `<queries>` for each package.
-- Header-safety (4c): before launch, show a dialog listing headers to forward. Cookie/Authorization are off by default for third-party apps unless the user opts in per launch. Never put credentials of the proxy in the intent.
-- Proxy: external players do not inherit app proxy. UI states this. If a proxy is active, offer "Play in-app instead" (default) or "Continue anyway".
+- Header-safety (4c): before launch, show a dialog listing headers to forward. Cookie/Authorization are off by default for third-party apps unless the user opts in per launch. 
 
 ## 5. UI & Gestures
 
@@ -110,4 +74,10 @@ MIME: `application/x-mpegURL` (m3u8), `application/dash+xml` (mpd), `video/mp4`,
 ## 6. Security Notes
 - Cleartext HTTP is currently allowed (`usesCleartextTraffic=true`) so the browser can open http sites; revisit with a network security config.
 - No analytics. Logs redact URLs' query strings and all credentials.
-- Updater always connects direct (not via user proxy) and verifies checksum.
+- Updater verifies checksum.
+
+## 7. Downloads & torrents
+- `RangeDownloader`: probe with `Range: bytes=0-0`; if 206, split into 4 MB chunks, N workers (user-chosen 1-32) pull from a shared queue and write at offsets through a SAF `FileChannel`; per-chunk retry. Falls back to a single stream when Range or `openFileDescriptor("rw")` isn't available.
+- HLS: sliding window of N segments in flight, written in order; AES-128 decrypted; live/SAMPLE-AES/DRM refused.
+- `HttpClients.fast(n)` is HTTP/1.1-only so each thread owns a TCP connection (HTTP/2 would multiplex them onto one).
+- `TorrentLauncher`: magnet:/.torrent links open in Flud (`com.delphicoder.flud`) if installed, else any handler via chooser, else offer to install Flud.

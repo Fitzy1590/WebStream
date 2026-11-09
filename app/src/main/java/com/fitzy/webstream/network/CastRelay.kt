@@ -15,8 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
- * Tiny LAN HTTP relay for casting. TVs fetch streams themselves and can't send Referer/Cookie headers or use the app's
- * geo-proxy; this relay fetches upstream with the captured headers (through the proxy), adds CORS, supports Range, and
+ * Tiny LAN HTTP relay for casting. TVs fetch streams themselves and can't send Referer/Cookie headers; this relay fetches upstream with the captured headers, adds CORS, supports Range, and
  * rewrites HLS playlists so every segment also flows through the relay.
  */
 class CastRelay(private val client: () -> OkHttpClient) {

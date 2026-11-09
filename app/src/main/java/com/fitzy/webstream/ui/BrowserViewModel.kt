@@ -1,7 +1,6 @@
 package com.fitzy.webstream.ui
 
 import android.app.Application
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitzy.webstream.adblock.AdListManager
@@ -12,64 +11,51 @@ import com.fitzy.webstream.data.HistoryEntry
 import com.fitzy.webstream.data.Library
 import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.network.CastController
+import com.fitzy.webstream.network.DlState
 import com.fitzy.webstream.network.DownloadRequest
 import com.fitzy.webstream.network.Downloader
-import com.fitzy.webstream.sniffer.HlsParser
-import com.fitzy.webstream.sniffer.HlsVariant
-import okhttp3.Request
 import com.fitzy.webstream.network.HttpClients
-import com.fitzy.webstream.sniffer.SizeProbe
-import com.fitzy.webstream.sniffer.VideoType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import com.fitzy.webstream.proxy.ProxyNode
-import com.fitzy.webstream.proxy.ProxyStore
-import com.fitzy.webstream.proxy.ProxyType
-import com.fitzy.webstream.proxy.WebViewProxyManager
-import com.fitzy.webstream.sniffer.CandidateRegistry
-import com.fitzy.webstream.sniffer.VideoCandidate
 import com.fitzy.webstream.sniffer.AutoPlayDecision
 import com.fitzy.webstream.sniffer.AutoPlayPolicy
+import com.fitzy.webstream.sniffer.CandidateRegistry
+import com.fitzy.webstream.sniffer.HlsParser
+import com.fitzy.webstream.sniffer.HlsVariant
+import com.fitzy.webstream.sniffer.SizeProbe
+import com.fitzy.webstream.sniffer.VideoCandidate
+import com.fitzy.webstream.sniffer.VideoType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Request
 import java.util.concurrent.atomic.AtomicInteger
-import kotlinx.coroutines.flow.StateFlow
-
-sealed interface ProxyState {
-    data object Off : ProxyState
-    data object Connecting : ProxyState
-    data class Active(val node: ProxyNode) : ProxyState
-    data class Error(val message: String) : ProxyState
-}
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
+    private val settings = SettingsStore(app)
+
+    // ---- sniffed videos ----
     private val _candidates = MutableStateFlow<List<VideoCandidate>>(emptyList())
     val candidates: StateFlow<List<VideoCandidate>> = _candidates
     val registry = CandidateRegistry { _candidates.value = it }
 
-    private val _proxy = MutableStateFlow<ProxyState>(ProxyState.Off)
-    val proxy: StateFlow<ProxyState> = _proxy
-
     private val _playing = MutableStateFlow<VideoCandidate?>(null)
     val playing: StateFlow<VideoCandidate?> = _playing
-
-    private val manager = WebViewProxyManager()
-    private val store = ProxyStore(app)
-    private val executor = ContextCompat.getMainExecutor(app)
+    fun play(c: VideoCandidate?) { _playing.value = c }
 
     private val probing = HashSet<String>()
     private val inFlight = AtomicInteger()
     private val probeTick = MutableStateFlow(0)
 
     // ---- auto-play ----
-    private val _autoPlay = MutableStateFlow(SettingsStore(app).autoPlay)
+    private val _autoPlay = MutableStateFlow(settings.autoPlay)
     val autoPlay: StateFlow<Boolean> = _autoPlay
     private val _chooser = MutableStateFlow(false)
     val chooserRequest: StateFlow<Boolean> = _chooser
@@ -78,7 +64,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private var watchJob: Job? = null
     private var autoFired = false
 
-    fun toggleAutoPlay() { _autoPlay.value = !_autoPlay.value; SettingsStore(getApplication()).autoPlay = _autoPlay.value }
+    fun toggleAutoPlay() { _autoPlay.value = !_autoPlay.value; settings.autoPlay = _autoPlay.value }
     fun consumeChooser() { _chooser.value = false }
 
     /** Called on every main-frame navigation: reset sniffing and watch the new page for its main video. */
@@ -102,13 +88,12 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val settings = SettingsStore(app)
+    // ---- ad blocker ----
     private val _adEnabled = MutableStateFlow(settings.adBlock)
     val adEnabled: StateFlow<Boolean> = _adEnabled
     private val _blocked = MutableStateFlow(0)
     val blocked: StateFlow<Int> = _blocked
     val shield = AdShield(enabled = { _adEnabled.value }, onBlocked = { _blocked.value = it })
-
     private val listMgr = AdListManager(app)
     private val _adInfo = MutableStateFlow("")
     val adInfo: StateFlow<String> = _adInfo
@@ -124,34 +109,6 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleAdBlock() { _adEnabled.value = !_adEnabled.value; settings.adBlock = _adEnabled.value }
-
-    init {
-        // Seed list first (fast), then refresh community lists in the background.
-        viewModelScope.launch(Dispatchers.Default) {
-            val mgr = AdListManager(app)
-            try { shield.engine = mgr.build() } catch (_: Exception) {}
-            try { if (mgr.updateIfStale()) shield.engine = mgr.build() } catch (_: Exception) {}
-            refreshAdInfo()
-        }
-        refreshLibrary()
-        viewModelScope.launch { Downloader.tasks.collect { l -> if (l.any { it.state == com.fitzy.webstream.network.DlState.DONE }) refreshLibrary() } }
-        // Resolve sizes for newly sniffed videos (through the active proxy so CDN geo rules match).
-        viewModelScope.launch {
-            _candidates.collect { list ->
-                list.forEach { c ->
-                    if (c.sizeBytes == null && c.type != VideoType.BLOB && probing.add(CandidateRegistry.normalize(c.url))) {
-                        inFlight.incrementAndGet()
-                        launch(Dispatchers.IO) {
-                            try {
-                                val r = SizeProbe(HttpClients.build(activeNode)).probe(c)
-                                if (r != null) registry.update(c.url, r.size, r.estimated, r.durationSec)
-                            } finally { inFlight.decrementAndGet(); probeTick.value++ }
-                        }
-                    }
-                }
-            }
-        }
-    }
 
     // ---- bookmarks / history / downloads ----
     private val library = Library(app)
@@ -191,37 +148,44 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             _dlVariants.value = try {
                 val rq = Request.Builder().url(c.url).apply { c.headers.forEach { (k, v) -> header(k, v) } }.build()
-                val text = HttpClients.build(activeNode).newCall(rq).execute().use { if (it.isSuccessful) it.peekBody(2_000_000).string() else null }
+                val text = HttpClients.base.newCall(rq).execute().use { if (it.isSuccessful) it.peekBody(2_000_000).string() else null }
                 if (text != null && HlsParser.isMaster(text)) HlsParser.parseMaster(text, c.url) else emptyList()
             } catch (_: Exception) { emptyList() }
         }
     }
 
-    fun startDownload(c: VideoCandidate, name: String, variantUrl: String?, treeUri: String) {
-        Downloader.enqueue(getApplication(), DownloadRequest(c.url, c.type, c.headers, name, treeUri, variantUrl, activeNode))
+    fun startDownload(c: VideoCandidate, name: String, variantUrl: String?, treeUri: String, threads: Int) {
+        Downloader.enqueue(getApplication(), DownloadRequest(c.url, c.type, c.headers, name, treeUri, variantUrl, threads))
     }
 
     // ---- cast ----
-    val cast: CastController by lazy { CastController(getApplication()) { HttpClients.build(activeNode) } }
+    val cast: CastController by lazy { CastController(getApplication()) { HttpClients.base } }
 
-    val savedNode: ProxyNode? get() = store.load()
-    val activeNode: ProxyNode? get() = (_proxy.value as? ProxyState.Active)?.node
-
-    fun connect(node: ProxyNode) {
-        when {
-            !manager.isSupported() -> _proxy.value = ProxyState.Error("This WebView does not support proxy override. Update Android System WebView.")
-            node.type == ProxyType.SOCKS5 && node.hasAuth -> _proxy.value = ProxyState.Error("SOCKS5 with username/password is not supported yet.")
-            else -> {
-                _proxy.value = ProxyState.Connecting
-                store.save(node)
-                manager.apply(node, executor) { _proxy.value = ProxyState.Active(node) }
+    init {
+        // Seed list first (fast), then refresh community lists in the background.
+        viewModelScope.launch(Dispatchers.Default) {
+            val mgr = AdListManager(app)
+            try { shield.engine = mgr.build() } catch (_: Exception) {}
+            try { if (mgr.updateIfStale()) shield.engine = mgr.build() } catch (_: Exception) {}
+            refreshAdInfo()
+        }
+        refreshLibrary()
+        viewModelScope.launch { Downloader.tasks.collect { l -> if (l.any { it.state == DlState.DONE }) refreshLibrary() } }
+        // Resolve sizes for newly sniffed videos.
+        viewModelScope.launch {
+            _candidates.collect { list ->
+                list.forEach { c ->
+                    if (c.sizeBytes == null && c.type != VideoType.BLOB && probing.add(CandidateRegistry.normalize(c.url))) {
+                        inFlight.incrementAndGet()
+                        launch(Dispatchers.IO) {
+                            try {
+                                val r = SizeProbe(HttpClients.base).probe(c)
+                                if (r != null) registry.update(c.url, r.size, r.estimated, r.durationSec)
+                            } finally { inFlight.decrementAndGet(); probeTick.value++ }
+                        }
+                    }
+                }
             }
         }
     }
-
-    fun disconnect() = manager.clear(executor) { _proxy.value = ProxyState.Off }
-
-    fun play(c: VideoCandidate?) { _playing.value = c }
-
-    override fun onCleared() { manager.clear(executor) {} }
 }

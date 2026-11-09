@@ -13,12 +13,12 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 ## Backlog (approved)
 | ID | Feature | Stage | Status | Verify |
 |---|---|---|---|---|
-| 1a | Country selector + custom HTTP/SOCKS5 | 1 | wip (ProxyNode model+validation done; store/UI todo) | unit: ProxyNode store/encrypt; UI: add/select node |
-| 1b | WebView PROXY_OVERRIDE + cleanup | 1 | wip (WebViewProxyManager coded; device test todo) | instrumented: exit IP via proxy; cleared on disconnect |
-| 1c | Geolocation spoof JS + coords table | 1 | wip (GeoTable+JS done, unit-tested; WebView injection todo) | unit: table coverage; WebView test page returns mock coords |
-| 1d | DoH (Cloudflare/NextDNS/custom) | 2 | todo | unit: resolver w/ MockWebServer |
-| 1e | WebRTC leak guard | 1 | wip (JS done; injection todo) | WebView test: no host candidates when proxy on |
-| 1f | Proxy health check | 1 | todo | unit: latency/exit-country parse; timeout handled |
+| 1a | Country selector + custom HTTP/SOCKS5 | 1 | removed (user request) | unit: ProxyNode store/encrypt; UI: add/select node |
+| 1b | WebView PROXY_OVERRIDE + cleanup | 1 | removed (user request) | instrumented: exit IP via proxy; cleared on disconnect |
+| 1c | Geolocation spoof JS + coords table | 1 | removed (user request) | unit: table coverage; WebView test page returns mock coords |
+| 1d | DoH (Cloudflare/NextDNS/custom) | 2 | removed (user request) | unit: resolver w/ MockWebServer |
+| 1e | WebRTC leak guard | 1 | removed (user request) | WebView test: no host candidates when proxy on |
+| 1f | Proxy health check | 1 | removed (user request) | unit: latency/exit-country parse; timeout handled |
 | 2a | shouldInterceptRequest sniffing | 1 | wip (matcher+client done, unit-tested; HEAD MIME check todo) | unit: regex/MIME fixtures |
 | 2b | Header capture/forwarding | 1 | wip (HeaderCapture done, unit-tested) | unit: candidate stores Referer/UA/Cookie |
 | 2c | Ad/popup shield | 1 | wip (host blocklist done; popup/overlay JS todo) | unit: host match; popup w/o gesture blocked |
@@ -42,6 +42,9 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 7b | Video picker sheet + fullscreen transition | 3 | wip (sheet coded; no transition yet) | UI test: select -> player |
 | 7c | Tabs, bookmarks, history | 3 | wip (bookmarks home + star + history coded; no tabs yet) | unit: Room DAO; UI: tab switch |
 | 7d | Chromecast/DLNA | 4 | wip (Cast SDK + LAN relay w/ headers/proxy; relay unit-tested, Cast untested on device) | manual: cast to device |
+| 15a | Download engine: N-thread segmented ranges (HTTP/1.1, 1 conn/thread), HLS sliding window, speed display | 2 | wip (RangeDownloader unit-tested w/ mock server; SAF + device test todo) | unit + manual |
+| 15b | Torrent hand-off (magnet / .torrent -> Flud or any app) | 2 | wip (coded; device test todo) | manual |
+| 15c | Video list rows: explicit Play / Download / Cast buttons | 3 | wip | manual |
 | 8a | Video size in list + largest first (HEAD / HLS estimate) | 2 | wip (coded+unit-tested; device test todo) | unit: HlsParser, registry sort |
 | 8b | Player: swipe short-seek + custom double-tap seconds per side | 3 | wip (coded; device test todo) | manual |
 | 8c | Force highest quality, CLOSEST_SYNC seek, 60s back buffer, SimpleCache | 2 | wip (coded; device test todo) | manual: seek speed, quality |
@@ -53,11 +56,11 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 10a | Tabs (multi WebView) + long-press link/video -> new tab | 3 | todo | UI test |
 | 10b | Tabs as playlist queue | 3 | todo | UI test |
 | 10c | Bookmarks + favourites | 3 | todo | Room DAO test |
-| 11a | Ping-sorted countries + remember last + auto-fill best node (source: user subscription/list URL) | 2 | todo (approved) | unit: ranking |
+| 11a | Ping-sorted countries + remember last + auto-fill best node (source: user subscription/list URL) | 2 | removed (user request) | unit: ranking |
 | 12a | Video upscaling: GL sharpen/Lanczos shader via Media3 effects, toggle | 3 | todo (approved) | manual |
 | 13a | Download manager (MP4/HLS) | 4 | wip (progressive + HLS incl. AES-128, quality pick, SAF folder remembered; device test todo) | manual |
 | 13b | Desktop mode + UA switcher | 3 | todo (approved) | manual |
-| 13c | Per-site proxy rules | 3 | todo (approved) | unit: rule resolve |
+| 13c | Per-site proxy rules | 3 | removed (user request) | unit: rule resolve |
 | 13d | Seek thumbnails + sleep timer | 3 | todo (approved) | manual |
 | ~~4d~~ | Remember last player per site | — | excluded | — |
 
@@ -66,10 +69,6 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
-Build 6: downloads, bookmarks home, star, history, Cast. Device-test; then tabs (10a/b, last big UI gap), PiP/background audio, proxy list/ping (11a), sharpen shader (12a), 13b-d.
-Untested on device: SAF writes, foreground-service notifications, Cast discovery/session (needs Play services + same Wi-Fi), relay on real TV.
-Build 5: auto-play + player upgrades. Device-test, then tabs (10a-c), proxy list/ping (11a), sharpen shader (12a), extras (13a-d), PiP/background audio (5a/5b).
-Build 4 added: ad-block panel (rule count, list status, top blocked hosts, update now), VAST/VMAP stubs, more skip selectors, floating "Play ad-free" button. Device-test feedback pending.
-Device-test build 3 (ad blocker). Then in order: 10a-c tabs (long-press -> new tab), playlist queue, bookmarks (Room); 11a proxy list URL + ping ranking + remember last; 12a sharpen shader; 13a-d extras.
-Unverified: community list URLs (easylist.to, uAssets) could not be reached from the build sandbox; engine perf on full EasyList (~80k rules) unmeasured; YouTube/IMA tricks are best-effort and sites change.
+Build 7: proxy/geo/DoH removed; multi-thread downloads; torrent hand-off; Play/Download buttons. Device-test, then tabs (10a/b), PiP/background audio, sharpen shader (12a), 13b/13d.
+Untested on device: SAF writes (openFileDescriptor rw), foreground notifications, Cast, torrent intents.
 Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI. AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1. CI uploads debug APK.

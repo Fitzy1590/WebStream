@@ -39,7 +39,6 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.webkit)
-    implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.exoplayer.dash)
@@ -49,7 +48,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.play.services.cast.framework)
     implementation(libs.androidx.mediarouter)
-    implementation(libs.okhttp.dnsoverhttps)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

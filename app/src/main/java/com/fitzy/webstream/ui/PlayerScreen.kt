@@ -47,7 +47,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.player.PlayerFactory
-import com.fitzy.webstream.proxy.ProxyNode
 import com.fitzy.webstream.sniffer.VideoCandidate
 import kotlin.math.abs
 
@@ -57,10 +56,10 @@ private const val DP_PER_SECOND = 12f // short swipe seek: 12dp of horizontal dr
 @androidx.annotation.OptIn(UnstableApi::class)
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun PlayerScreen(candidate: VideoCandidate, proxy: ProxyNode?, onClose: () -> Unit) {
+fun PlayerScreen(candidate: VideoCandidate, onClose: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { SettingsStore(context) }
-    val player = remember(candidate, proxy) { PlayerFactory.create(context, candidate, proxy) }
+    val player = remember(candidate) { PlayerFactory.create(context, candidate) }
     var error by remember(player) { mutableStateOf<String?>(null) }
     var seekBack by remember { mutableIntStateOf(settings.seekBackSec) }
     var seekFwd by remember { mutableIntStateOf(settings.seekFwdSec) }

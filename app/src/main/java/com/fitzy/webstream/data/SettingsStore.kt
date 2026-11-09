@@ -18,6 +18,9 @@ class SettingsStore(context: Context) {
     var lastDownloadHeight: Int
         get() = p.getInt("lastDlHeight", 0) // 0 = highest
         set(v) = p.edit().putInt("lastDlHeight", v).apply()
+    var downloadThreads: Int
+        get() = p.getInt("dlThreads", 8)
+        set(v) = p.edit().putInt("dlThreads", v.coerceIn(1, 32)).apply()
     var adBlock: Boolean
         get() = p.getBoolean("adBlock", true)
         set(v) = p.edit().putBoolean("adBlock", v).apply()

@@ -5,17 +5,12 @@ paths: ["app/src/main/java/**/*.kt", "composeApp/src/**/*.kt"]
 
 ## Adaptive layout (Material 3)
 - Use `WindowSizeClass`: Compact = single pane + bottom sheets; Medium/Expanded = browser + side panel (video list/country selector).
-- Browser bar: URL field, "N Videos Found" badge (tap opens video sheet), country badge ("🇺🇸 US Proxy Active"). Tap badge opens location sheet.
+- Browser bar: URL field, star, overflow menu; chips: "N Videos Found" (opens video sheet), auto-play, ad-block.
 - Honor insets (`WindowInsets.safeDrawing`); no hard-coded padding for system bars.
 - Stateless composables; hoist state to ViewModel; `collectAsStateWithLifecycle`.
 
-## Location selector bottom sheet
-- `ModalBottomSheet`: search, preset list, "Custom proxy" entry, connection test result (1f), Disconnect button.
-- Show connecting/error/active states; never block the browser while testing.
-- Never display proxy passwords; mask credentials.
-
 ## Video picker bottom sheet
-- Ranked candidates (resolution, type, duration); HLS variant picker (2f); actions: Play, External Player, Copy URL.
+- Ranked candidates (resolution, type, duration); HLS variant picker (2f); each row has explicit Play / Download / Cast buttons.
 - Expand to full-screen player via shared-element-style transition.
 
 ## Player gestures & state
