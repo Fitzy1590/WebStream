@@ -11,3 +11,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew check assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webstream-debug-apk
+          path: app/build/outputs/apk/debug/*.apk

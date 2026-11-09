@@ -108,6 +108,6 @@ MIME: `application/x-mpegURL` (m3u8), `application/dash+xml` (mpd), `video/mp4`,
 - **Updates (6):** on launch (24h throttle) query GitHub Releases `latest` for `fitzy1590/webstream`; compare `versionCode` tag; dialog "Update Now / Skip Version" (skipped tag stored). Settings "Check for Updates" with `DownloadManager`/OkHttp progress, verify SHA-256 asset checksum, install via `FileProvider` + `ACTION_VIEW` (needs `REQUEST_INSTALL_PACKAGES`).
 
 ## 6. Security Notes
-- Network security config: cleartext off except user proxies; no TLS trust overrides.
+- Cleartext HTTP is currently allowed (`usesCleartextTraffic=true`) so the browser can open http sites; revisit with a network security config.
 - No analytics. Logs redact URLs' query strings and all credentials.
 - Updater always connects direct (not via user proxy) and verifies checksum.

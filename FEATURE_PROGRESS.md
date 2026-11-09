@@ -25,7 +25,7 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 2d | JS hooks fetch/XHR/MSE | 1 | todo | WebView test: hook posts events |
 | 2e | Dedupe + ranking | 1 | wip (dedupe/rank done, unit-tested; size/duration todo) | unit: dedupe/rank fixtures |
 | 2f | HLS variant picker | 2 | todo | unit: master playlist parser |
-| 3a | Media3 + proxy data source + HW codec | 2 | todo | instrumented: HLS/DASH/MP4 through proxy |
+| 3a | Media3 + proxy data source + HW codec | 2 | wip (in-app player + proxy OkHttp source; device test todo) | instrumented: HLS/DASH/MP4 through proxy |
 | 3b | LoadControl + SimpleCache | 2 | todo | unit: config values; cache hit on replay |
 | 3c | Gestures | 3 | todo | UI test: gesture state machine |
 | 3d | Software decoder fallback | 2 | todo | unit: fallback on decoder error |
@@ -38,8 +38,8 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 5c | Thermal/battery guard | 3 | todo | unit: thresholds cap/restore resolution |
 | 6a | Launch update check + Skip Version | 4 | todo | unit: version compare, skip persisted |
 | 6b | Settings update + progress + install | 4 | todo | manual: download, checksum, install prompt |
-| 7a | M3 browser bar + counters + badge | 3 | todo | UI test: counter/badge states |
-| 7b | Video picker sheet + fullscreen transition | 3 | todo | UI test: select -> player |
+| 7a | M3 browser bar + counters + badge | 3 | wip (bar+counter+badge coded; device test todo) | UI test: counter/badge states |
+| 7b | Video picker sheet + fullscreen transition | 3 | wip (sheet coded; no transition yet) | UI test: select -> player |
 | 7c | Tabs, bookmarks, history | 3 | todo | unit: Room DAO; UI: tab switch |
 | 7d | Chromecast/DLNA | 4 | todo | manual: cast to device |
 | ~~4d~~ | Remember last player per site | — | excluded | — |
@@ -49,7 +49,8 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
-Stage 1 remaining: (1) inject PageScripts via `WebViewCompat.addDocumentStartJavaScript` in a WebView host; (2) 2d JS hooks + `addWebMessageListener`; (3) ProxyStore (EncryptedSharedPreferences) + 1f health check; (4) HEAD MIME check; (5) popup/overlay JS for 2c; (6) SOCKS5 auth local forwarder.
-Done so far: unit tests 17 pass (`./gradlew check assembleDebug` green).
+First testable build (browser + sniffer badge + proxy sheet + in-app player) compiles; NOT yet device-tested. Fix issues from the user's device test first.
+Then: 2d JS hooks, 1f health check, SOCKS5 auth forwarder, HEAD MIME check, popup/overlay JS, then Stage 2 (external player launcher, cache, subtitles, 2f, 1d).
+Known gaps: no PiP/background audio, no gestures, no external player, HTTP proxy auth via onReceivedHttpAuthRequest untested, cleartext allowed.
 
-Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI (no Hilt). AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1.
+Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI (no Hilt). AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1. CI uploads the debug APK artifact.
