@@ -4,7 +4,7 @@ State file for `/clear` resets. Update after each component. Status: `todo` / `w
 Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied proxies, minSdk 26 / target 35.
 
 ## Stages
-0. Project scaffold (Gradle, Compose, Hilt/DI, modules/packages) — todo
+0. Project scaffold (Gradle, Compose, manual DI, packages) — done (check + assembleDebug pass)
 1. proxy/ + sniffer/ core — todo
 2. player/ + network/ — todo
 3. ui/ — todo
@@ -49,4 +49,6 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
-Stage 0: scaffold Gradle project (`app/`, package `com.fitzy.webstream`, ui/sniffer/proxy/player/network).
+Stage 1: proxy/ + sniffer/ core. Start with pure-Kotlin units (VideoUrlMatcher, ProxyNode, geo table) + unit tests, then WebView wiring.
+
+Env notes: Android SDK at /opt/android-sdk (set `sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. No Hilt: manual DI to keep scaffold lean. Versions: AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1.
