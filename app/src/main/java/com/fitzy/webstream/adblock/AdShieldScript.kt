@@ -18,8 +18,8 @@ object AdShieldScript {
   }
 
   // Skip buttons + fast-forward ad videos so the real video starts at once.
-  var SKIP=['.ytp-ad-skip-button','.ytp-ad-skip-button-modern','.ytp-skip-ad-button','.videoAdUiSkipButton','.jw-skip','.vjs-ad-skip-button','.skip-ad','[class*="skip-ad" i]','[id*="skip-ad" i]','button[aria-label^="Skip" i]'];
-  var AD='.ad-showing,.ad-interrupting,.jw-flag-ads,.vjs-ad-playing,.vjs-ad-loading,.ima-ad-container,.video-ads .ytp-ad-player-overlay';
+  var SKIP=['.ytp-ad-skip-button','.ytp-ad-skip-button-modern','.ytp-skip-ad-button','.videoAdUiSkipButton','.jw-skip','.vjs-ad-skip-button','.fp-skip','#skip-ad','.plyr__ads .skip','[class*="skip" i][class*="btn" i]','[class*="skip" i][class*="button" i]','.skip-ad','[class*="skip-ad" i]','[id*="skip-ad" i]','button[aria-label^="Skip" i]'];
+  var AD='.ad-showing,.ad-interrupting,.jw-flag-ads,.vjs-ad-playing,.vjs-ad-loading,.ima-ad-container,.jw-flag-ads-vpaid,.plyr--ad,.fp-ad,[class*="preroll" i],[class*="pre-roll" i],[class*="ad-playing" i],[class*="ad-overlay" i],[class*="advertisement" i],.video-ads .ytp-ad-player-overlay';
   function tick(){
     try{
       for(var i=0;i<SKIP.length;i++){var b=document.querySelector(SKIP[i]);if(b&&b.offsetParent!==null)b.click();}

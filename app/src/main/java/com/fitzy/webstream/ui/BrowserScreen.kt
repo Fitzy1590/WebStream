@@ -10,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -46,6 +49,8 @@ import com.fitzy.webstream.data.SessionCleaner
 import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.proxy.GeoTable
 import com.fitzy.webstream.proxy.PageScripts
+import com.fitzy.webstream.sniffer.VideoType
+import com.fitzy.webstream.sniffer.likelyAd
 import com.fitzy.webstream.sniffer.SnifferWebViewClient
 
 private const val HOME = "https://www.google.com"
@@ -72,6 +77,8 @@ fun WebStreamApp(vm: BrowserViewModel) {
     var showVideos by remember { mutableStateOf(false) }
     var showProxy by remember { mutableStateOf(false) }
     var showExit by remember { mutableStateOf(false) }
+    var showAds by remember { mutableStateOf(false) }
+    val adInfo by vm.adInfo.collectAsState()
     val prefs = remember { SettingsStore(context) }
     var autoClear by remember { mutableStateOf(prefs.autoClear) }
 
@@ -156,12 +163,29 @@ fun WebStreamApp(vm: BrowserViewModel) {
                 ProxyState.Off -> "🌐 No proxy"
             }
             AssistChip(onClick = { showProxy = true }, label = { Text(badge) })
-            AssistChip(onClick = { vm.toggleAdBlock(); webView.reload() }, label = { Text(if (adOn) "🛡 $blockedCount blocked" else "🛡 Ads off") })
+            AssistChip(onClick = { vm.refreshAdInfo(); showAds = true }, label = { Text(if (adOn) "🛡 $blockedCount blocked" else "🛡 Ads off") })
         }
-        AndroidView(factory = { webView }, modifier = Modifier.weight(1f).fillMaxWidth())
+        val best = candidates.firstOrNull { it.type != VideoType.BLOB && !it.likelyAd }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize())
+            if (best != null) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        // Stop the page's own (ad-laden) player, then play the clean stream in-app.
+                        webView.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause()}catch(e){}})", null)
+                        vm.play(best)
+                    },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                ) { Text("▶ Play ad-free") }
+            }
+        }
     }
 
     if (showVideos) VideoSheet(candidates, onPlay = { showVideos = false; vm.play(it) }, onDismiss = { showVideos = false })
+    if (showAds) AdSheet(
+        enabled = adOn, blocked = blockedCount, info = adInfo, top = vm.shield.topBlocked(12),
+        onToggle = { vm.toggleAdBlock(); webView.reload() }, onUpdate = vm::updateLists, onDismiss = { showAds = false },
+    )
     if (showProxy) ProxySheet(proxy, vm.savedNode, onConnect = vm::connect, onDisconnect = vm::disconnect, onDismiss = { showProxy = false })
 
 

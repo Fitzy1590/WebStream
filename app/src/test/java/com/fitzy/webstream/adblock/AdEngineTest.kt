@@ -72,3 +72,12 @@ class AdEngineTest {
         assertEquals("example.com", Domains.registrable("www.example.com"))
     }
 }
+
+class AdResourcesVastTest {
+    @Test fun vastAndVmapGetEmptyDocuments() {
+        assertTrue(AdResources.match("https://ads.x.com/vast.xml?id=1")!!.body.contains("<VAST"))
+        assertTrue(AdResources.match("https://ads.x.com/get?type=vast")!!.body.contains("<VAST"))
+        assertTrue(AdResources.match("https://ads.x.com/vmap.xml")!!.body.contains("VMAP"))
+        assertNull(AdResources.match("https://example.com/vastness.html"))
+    }
+}

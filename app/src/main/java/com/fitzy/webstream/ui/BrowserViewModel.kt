@@ -52,6 +52,20 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val blocked: StateFlow<Int> = _blocked
     val shield = AdShield(enabled = { _adEnabled.value }, onBlocked = { _blocked.value = it })
 
+    private val listMgr = AdListManager(app)
+    private val _adInfo = MutableStateFlow("")
+    val adInfo: StateFlow<String> = _adInfo
+
+    fun refreshAdInfo() { _adInfo.value = "Network rules loaded: ${shield.engine?.ruleCount ?: 0}\n" + listMgr.status() }
+
+    fun updateLists() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _adInfo.value = "Updating lists…"
+            try { if (listMgr.updateIfStale(0)) shield.engine = listMgr.build() } catch (_: Exception) {}
+            refreshAdInfo()
+        }
+    }
+
     fun toggleAdBlock() { _adEnabled.value = !_adEnabled.value; settings.adBlock = _adEnabled.value }
 
     init {
@@ -60,6 +74,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             val mgr = AdListManager(app)
             try { shield.engine = mgr.build() } catch (_: Exception) {}
             try { if (mgr.updateIfStale()) shield.engine = mgr.build() } catch (_: Exception) {}
+            refreshAdInfo()
         }
         // Resolve sizes for newly sniffed videos (through the active proxy so CDN geo rules match).
         viewModelScope.launch {

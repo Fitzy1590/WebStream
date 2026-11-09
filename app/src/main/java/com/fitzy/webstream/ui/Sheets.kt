@@ -35,6 +35,7 @@ import com.fitzy.webstream.proxy.GeoTable
 import com.fitzy.webstream.proxy.ProxyNode
 import com.fitzy.webstream.proxy.ProxyType
 import com.fitzy.webstream.sniffer.VideoCandidate
+import com.fitzy.webstream.sniffer.likelyAd
 import com.fitzy.webstream.sniffer.VideoType
 import java.net.URI
 
@@ -49,7 +50,7 @@ fun VideoSheet(items: List<VideoCandidate>, onPlay: (VideoCandidate) -> Unit, on
                 items(items, key = { it.url }) { c ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text("${c.type.name} · ${sizeLabel(c)}${if (c.type != VideoType.HLS && c.type != VideoType.DASH && (c.sizeBytes ?: Long.MAX_VALUE) < 3_000_000) " · likely ad" else ""} · ${host(c.url)}", style = MaterialTheme.typography.labelLarge)
+                            Text("${c.type.name} · ${sizeLabel(c)}${if (c.likelyAd) " · likely ad" else ""} · ${host(c.url)}", style = MaterialTheme.typography.labelLarge)
                             Text(c.url.substringBefore('?').substringAfterLast('/').ifEmpty { c.url }, maxLines = 1, style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { onPlay(c) }, enabled = c.type != VideoType.BLOB) {
@@ -133,6 +134,39 @@ fun ProxySheet(
                 }) { Text("Connect") }
                 OutlinedButton(onClick = onDisconnect, enabled = state is ProxyState.Active) { Text("Disconnect") }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdSheet(
+    enabled: Boolean,
+    blocked: Int,
+    info: String,
+    top: List<Pair<String, Int>>,
+    onToggle: () -> Unit,
+    onUpdate: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Ad blocker", style = MaterialTheme.typography.titleMedium)
+            Text(if (enabled) "On · $blocked requests blocked this session" else "Off")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onToggle) { Text(if (enabled) "Turn off" else "Turn on") }
+                OutlinedButton(onClick = onUpdate) { Text("Update lists now") }
+            }
+            Text(info.ifBlank { "Loading…" }, style = MaterialTheme.typography.bodySmall)
+            if (top.isNotEmpty()) {
+                Text("Most blocked hosts", style = MaterialTheme.typography.labelLarge)
+                top.forEach { (h, n) -> Text("$n × $h", style = MaterialTheme.typography.bodySmall) }
+            }
+            Text(
+                "Ads that still show are usually served from the site's own domain or inside the player. " +
+                    "Use \"Play ad-free\" to open the detected stream in the built-in player.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }

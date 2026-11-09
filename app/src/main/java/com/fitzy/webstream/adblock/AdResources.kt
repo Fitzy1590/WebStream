@@ -17,11 +17,14 @@ object AdResources {
             u.contains("googletagservices.com/tag/js/gpt.js") || u.contains("securepubads.g.doubleclick.net/tag/js/gpt.js") || u.contains("pagead2.googlesyndication.com/tag/js/gpt.js") -> Stub(JS, GPT)
             u.contains("doubleclick.net/instream/ad_status.js") -> Stub(JS, "window.google_ad_status=1;")
             u.contains("google-analytics.com/analytics.js") || u.contains("google-analytics.com/ga.js") -> Stub(JS, GA)
-            u.contains("pubads.g.doubleclick.net/gampad/ads") || (noQuery.endsWith(".xml") && u.contains("vast")) -> Stub("application/xml", "<?xml version=\"1.0\"?><VAST version=\"3.0\"></VAST>")
+            VMAP.containsMatchIn(noQuery) -> Stub("application/xml", "<?xml version=\"1.0\"?><vmap:VMAP xmlns:vmap=\"http://www.iab.net/videosuite/vmap\" version=\"1.0\"></vmap:VMAP>")
+            u.contains("pubads.g.doubleclick.net/gampad/ads") || VAST.containsMatchIn(u) -> Stub("application/xml", "<?xml version=\"1.0\"?><VAST version=\"3.0\"></VAST>")
             else -> null
         }
     }
 
+    private val VAST = Regex("""(^|[/_.=-])vast([/_.?&=-]|$)""")
+    private val VMAP = Regex("""(^|[/_.=-])vmap([/_.?&=-]|$)""")
     private const val JS = "application/javascript"
     private const val ADSBYGOOGLE = "(function(){window.adsbygoogle=window.adsbygoogle||[];window.adsbygoogle.loaded=true;window.adsbygoogle.push=function(){};})();"
     private const val GA = "(function(){var n=function(){};window.ga=n;window.ga.q=[];window._gaq={push:n};window.GoogleAnalyticsObject='ga';})();"

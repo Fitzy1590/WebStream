@@ -64,6 +64,7 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
+Build 4 added: ad-block panel (rule count, list status, top blocked hosts, update now), VAST/VMAP stubs, more skip selectors, floating "Play ad-free" button. Device-test feedback pending.
 Device-test build 3 (ad blocker). Then in order: 10a-c tabs (long-press -> new tab), playlist queue, bookmarks (Room); 11a proxy list URL + ping ranking + remember last; 12a sharpen shader; 13a-d extras.
 Unverified: community list URLs (easylist.to, uAssets) could not be reached from the build sandbox; engine perf on full EasyList (~80k rules) unmeasured; YouTube/IMA tricks are best-effort and sites change.
 Env notes: Android SDK at /opt/android-sdk (`sdk.dir` in local.properties, gitignored); `dl.google.com` allowed in env. Manual DI. AGP 8.7.3, Kotlin 2.0.21, Media3 1.5.1. CI uploads debug APK.

@@ -9,6 +9,10 @@ enum class VideoType(val rank: Int, val mime: String) {
     BLOB(0, "video/*"),
 }
 
+/** Small progressive files are almost always ad clips. */
+val VideoCandidate.likelyAd: Boolean
+    get() = (type == VideoType.MP4 || type == VideoType.WEBM || type == VideoType.MKV) && (sizeBytes ?: Long.MAX_VALUE) < 3_000_000
+
 data class VideoCandidate(
     val url: String,
     val type: VideoType,

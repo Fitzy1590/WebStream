@@ -4,6 +4,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import com.fitzy.webstream.sniffer.AdBlockList
 import java.io.ByteArrayInputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Glue between WebView requests and the filter engine. Safe to call from WebView's IO threads. */
@@ -11,6 +12,10 @@ class AdShield(private val enabled: () -> Boolean, private val onBlocked: (Int) 
     @Volatile var engine: AdEngine? = null
     private val hosts = AdBlockList()
     private val count = AtomicInteger()
+    private val byHost = ConcurrentHashMap<String, AtomicInteger>()
+
+    fun topBlocked(n: Int): List<Pair<String, Int>> =
+        byHost.entries.map { it.key to it.value.get() }.sortedByDescending { it.second }.take(n)
 
     fun intercept(req: WebResourceRequest, pageHost: String?): WebResourceResponse? {
         if (!enabled()) return null
@@ -21,6 +26,7 @@ class AdShield(private val enabled: () -> Boolean, private val onBlocked: (Int) 
         val block = if (req.isForMainFrame) hosts.isBlocked(host)
         else hosts.isBlocked(host) || engine?.decide(RequestInfo(url, host, pageHost, inferType(req))) == Decision.BLOCK
         if (!block) return null
+        byHost.getOrPut(host) { AtomicInteger() }.incrementAndGet()
         onBlocked(count.incrementAndGet())
         return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
     }
