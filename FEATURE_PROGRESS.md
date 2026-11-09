@@ -40,8 +40,8 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 6b | Settings update + progress + install | 4 | todo | manual: download, checksum, install prompt |
 | 7a | M3 browser bar + counters + badge | 3 | wip (bar+counter+badge coded; device test todo) | UI test: counter/badge states |
 | 7b | Video picker sheet + fullscreen transition | 3 | wip (sheet coded; no transition yet) | UI test: select -> player |
-| 7c | Tabs, bookmarks, history | 3 | todo | unit: Room DAO; UI: tab switch |
-| 7d | Chromecast/DLNA | 4 | todo | manual: cast to device |
+| 7c | Tabs, bookmarks, history | 3 | wip (bookmarks home + star + history coded; no tabs yet) | unit: Room DAO; UI: tab switch |
+| 7d | Chromecast/DLNA | 4 | wip (Cast SDK + LAN relay w/ headers/proxy; relay unit-tested, Cast untested on device) | manual: cast to device |
 | 8a | Video size in list + largest first (HEAD / HLS estimate) | 2 | wip (coded+unit-tested; device test todo) | unit: HlsParser, registry sort |
 | 8b | Player: swipe short-seek + custom double-tap seconds per side | 3 | wip (coded; device test todo) | manual |
 | 8c | Force highest quality, CLOSEST_SYNC seek, 60s back buffer, SimpleCache | 2 | wip (coded; device test todo) | manual: seek speed, quality |
@@ -55,7 +55,7 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 10c | Bookmarks + favourites | 3 | todo | Room DAO test |
 | 11a | Ping-sorted countries + remember last + auto-fill best node (source: user subscription/list URL) | 2 | todo (approved) | unit: ranking |
 | 12a | Video upscaling: GL sharpen/Lanczos shader via Media3 effects, toggle | 3 | todo (approved) | manual |
-| 13a | Download manager (MP4/HLS) | 4 | todo (approved) | manual |
+| 13a | Download manager (MP4/HLS) | 4 | wip (progressive + HLS incl. AES-128, quality pick, SAF folder remembered; device test todo) | manual |
 | 13b | Desktop mode + UA switcher | 3 | todo (approved) | manual |
 | 13c | Per-site proxy rules | 3 | todo (approved) | unit: rule resolve |
 | 13d | Seek thumbnails + sleep timer | 3 | todo (approved) | manual |
@@ -66,6 +66,8 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 - No credentials/URL tokens in logs; proxy cleared on disconnect.
 
 ## Next action
+Build 6: downloads, bookmarks home, star, history, Cast. Device-test; then tabs (10a/b, last big UI gap), PiP/background audio, proxy list/ping (11a), sharpen shader (12a), 13b-d.
+Untested on device: SAF writes, foreground-service notifications, Cast discovery/session (needs Play services + same Wi-Fi), relay on real TV.
 Build 5: auto-play + player upgrades. Device-test, then tabs (10a-c), proxy list/ping (11a), sharpen shader (12a), extras (13a-d), PiP/background audio (5a/5b).
 Build 4 added: ad-block panel (rule count, list status, top blocked hosts, update now), VAST/VMAP stubs, more skip selectors, floating "Play ad-free" button. Device-test feedback pending.
 Device-test build 3 (ad blocker). Then in order: 10a-c tabs (long-press -> new tab), playlist queue, bookmarks (Room); 11a proxy list URL + ping ranking + remember last; 12a sharpen shader; 13a-d extras.

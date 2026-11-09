@@ -41,7 +41,13 @@ import java.net.URI
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideoSheet(items: List<VideoCandidate>, onPlay: (VideoCandidate) -> Unit, onDismiss: () -> Unit) {
+fun VideoSheet(
+    items: List<VideoCandidate>,
+    onPlay: (VideoCandidate) -> Unit,
+    onDownload: (VideoCandidate) -> Unit,
+    onCast: (VideoCandidate) -> Unit,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding()) {
             Text("Videos found (${items.size})", style = MaterialTheme.typography.titleMedium)
@@ -53,8 +59,12 @@ fun VideoSheet(items: List<VideoCandidate>, onPlay: (VideoCandidate) -> Unit, on
                             Text("${c.type.name} · ${sizeLabel(c)}${if (c.likelyAd) " · likely ad" else ""} · ${host(c.url)}", style = MaterialTheme.typography.labelLarge)
                             Text(c.url.substringBefore('?').substringAfterLast('/').ifEmpty { c.url }, maxLines = 1, style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton(onClick = { onPlay(c) }, enabled = c.type != VideoType.BLOB) {
-                            Text(if (c.type == VideoType.BLOB) "Protected" else "Play")
+                        Row {
+                            TextButton(onClick = { onPlay(c) }, enabled = c.type != VideoType.BLOB) {
+                                Text(if (c.type == VideoType.BLOB) "Protected" else "Play")
+                            }
+                            TextButton(onClick = { onDownload(c) }, enabled = c.type != VideoType.BLOB && c.type != VideoType.DASH) { Text("⬇") }
+                            TextButton(onClick = { onCast(c) }, enabled = c.type != VideoType.BLOB) { Text("📺") }
                         }
                     }
                 }

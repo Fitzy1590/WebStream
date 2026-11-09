@@ -6,7 +6,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.fitzy.webstream.adblock.AdListManager
 import com.fitzy.webstream.adblock.AdShield
+import com.fitzy.webstream.data.Bookmark
+import com.fitzy.webstream.data.DownloadRecord
+import com.fitzy.webstream.data.HistoryEntry
+import com.fitzy.webstream.data.Library
 import com.fitzy.webstream.data.SettingsStore
+import com.fitzy.webstream.network.CastController
+import com.fitzy.webstream.network.DownloadRequest
+import com.fitzy.webstream.network.Downloader
+import com.fitzy.webstream.sniffer.HlsParser
+import com.fitzy.webstream.sniffer.HlsVariant
+import okhttp3.Request
 import com.fitzy.webstream.network.HttpClients
 import com.fitzy.webstream.sniffer.SizeProbe
 import com.fitzy.webstream.sniffer.VideoType
@@ -123,6 +133,8 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             try { if (mgr.updateIfStale()) shield.engine = mgr.build() } catch (_: Exception) {}
             refreshAdInfo()
         }
+        refreshLibrary()
+        viewModelScope.launch { Downloader.tasks.collect { l -> if (l.any { it.state == com.fitzy.webstream.network.DlState.DONE }) refreshLibrary() } }
         // Resolve sizes for newly sniffed videos (through the active proxy so CDN geo rules match).
         viewModelScope.launch {
             _candidates.collect { list ->
@@ -140,6 +152,57 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // ---- bookmarks / history / downloads ----
+    private val library = Library(app)
+    private val _bookmarks = MutableStateFlow<List<Bookmark>>(emptyList())
+    val bookmarks: StateFlow<List<Bookmark>> = _bookmarks
+    private val _history = MutableStateFlow<List<HistoryEntry>>(emptyList())
+    val history: StateFlow<List<HistoryEntry>> = _history
+    private val _finished = MutableStateFlow<List<DownloadRecord>>(emptyList())
+    val finished: StateFlow<List<DownloadRecord>> = _finished
+    val downloads = Downloader.tasks
+    private var historyQuery = ""
+
+    fun refreshLibrary() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _bookmarks.value = library.bookmarks()
+            _history.value = library.history(historyQuery.ifBlank { null })
+            _finished.value = library.downloads()
+        }
+    }
+    private fun io(block: () -> Unit) { viewModelScope.launch(Dispatchers.IO) { block(); refreshLibrary() } }
+    fun toggleBookmark(title: String, url: String) = io { if (library.bookmarks().any { it.url == url }) library.removeBookmark(url) else library.addBookmark(title, url) }
+    fun renameBookmark(id: Long, title: String) = io { library.renameBookmark(id, title) }
+    fun removeBookmark(url: String) = io { library.removeBookmark(url) }
+    fun recordVisit(title: String, url: String) = io { library.recordVisit(title, url) }
+    fun searchHistory(q: String) { historyQuery = q; refreshLibrary() }
+    fun deleteHistory(id: Long) = io { library.deleteHistory(id) }
+    fun clearHistory() = io { library.clearHistory() }
+    fun deleteDownloadRecord(id: Long) = io { library.deleteDownload(id) }
+
+    // ---- download prep: HLS quality choices ----
+    private val _dlVariants = MutableStateFlow<List<HlsVariant>?>(null)
+    val dlVariants: StateFlow<List<HlsVariant>?> = _dlVariants
+
+    fun prepareDownload(c: VideoCandidate) {
+        _dlVariants.value = null
+        if (c.type != VideoType.HLS) { _dlVariants.value = emptyList(); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            _dlVariants.value = try {
+                val rq = Request.Builder().url(c.url).apply { c.headers.forEach { (k, v) -> header(k, v) } }.build()
+                val text = HttpClients.build(activeNode).newCall(rq).execute().use { if (it.isSuccessful) it.peekBody(2_000_000).string() else null }
+                if (text != null && HlsParser.isMaster(text)) HlsParser.parseMaster(text, c.url) else emptyList()
+            } catch (_: Exception) { emptyList() }
+        }
+    }
+
+    fun startDownload(c: VideoCandidate, name: String, variantUrl: String?, treeUri: String) {
+        Downloader.enqueue(getApplication(), DownloadRequest(c.url, c.type, c.headers, name, treeUri, variantUrl, activeNode))
+    }
+
+    // ---- cast ----
+    val cast: CastController by lazy { CastController(getApplication()) { HttpClients.build(activeNode) } }
 
     val savedNode: ProxyNode? get() = store.load()
     val activeNode: ProxyNode? get() = (_proxy.value as? ProxyState.Active)?.node

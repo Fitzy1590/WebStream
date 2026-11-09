@@ -47,6 +47,8 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui)
     implementation(libs.okhttp)
+    implementation(libs.play.services.cast.framework)
+    implementation(libs.androidx.mediarouter)
     implementation(libs.okhttp.dnsoverhttps)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
