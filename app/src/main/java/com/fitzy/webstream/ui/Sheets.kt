@@ -57,9 +57,9 @@ fun VideoSheet(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (c.type == VideoType.BLOB) Text("Protected stream: can't be played or downloaded", style = MaterialTheme.typography.bodySmall)
                             else {
-                                Button(onClick = { onPlay(c) }) { Text("▶ Play") }
-                                OutlinedButton(onClick = { onDownload(c) }, enabled = c.type != VideoType.DASH) { Text("⬇ Download") }
-                                TextButton(onClick = { onCast(c) }) { Text("📺 Cast") }
+                                Button(onClick = { onPlay(c) }) { Text("Play") }
+                                OutlinedButton(onClick = { onDownload(c) }, enabled = c.type != VideoType.DASH) { Text("Download") }
+                                TextButton(onClick = { onCast(c) }) { Text("Cast") }
                             }
                         }
                     }

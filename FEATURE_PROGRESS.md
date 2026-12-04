@@ -47,6 +47,9 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 15c | Video list rows: explicit Play / Download / Cast buttons | 3 | wip | manual |
 | 8a | Video size in list + largest first (HEAD / HLS estimate) | 2 | wip (coded+unit-tested; device test todo) | unit: HlsParser, registry sort |
 | 8b | Player: swipe short-seek + custom double-tap seconds per side | 3 | wip (coded; device test todo) | manual |
+| 16a | Player: HUD fully hidden during playback; tap shows controls + progress bar instantly (no double-tap delay), auto-hide 3 s, immersive mode, keep-screen-on while playing | 3 | wip (coded; unit: TapTracker/ControlsPolicy; device test todo) | manual |
+| 16b | Instant seek: live scrub (throttled CLOSEST_SYNC seeks) from seek bar + swipe, 1 s start / 2.5 s rebuffer thresholds, media cache opened off-main at launch | 2 | wip (coded; device test todo) | manual: scrub feel, time-to-first-frame |
+| 16c | Cleaner UI: dark Slate/Teal/Emerald/Amber theme, icons instead of emoji, forced-dark system bars | 3 | wip (coded; device test todo) | manual |
 | 8c | Force highest quality, CLOSEST_SYNC seek, 60s back buffer, SimpleCache | 2 | wip (coded; device test todo) | manual: seek speed, quality |
 | 14a | Auto-play main video on navigation (policy + chooser fallback + toggle) | 3 | wip (coded, 7 policy tests; device test todo) | unit: AutoPlayPolicy |
 | 14b | Player: quality/speed dialog, network retry, audio focus/noisy, 6x load retries | 3 | wip (coded; device test todo) | manual |

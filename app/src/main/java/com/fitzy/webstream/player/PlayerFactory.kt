@@ -29,7 +29,8 @@ object PlayerFactory {
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(50_000, 120_000, 1_500, 4_000)
+            // Start after 1 s buffered (also the threshold after a seek); resume after a stall at 2.5 s.
+            .setBufferDurationsMs(50_000, 120_000, 1_000, 2_500)
             .setBackBuffer(60_000, true) // keep 60s behind playhead for instant rewinds
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()

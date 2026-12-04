@@ -1,4 +1,5 @@
 {
+  "outputStyle": "concise",
   "permissions": {
     "deny": [
       "Read(**/*.jks)",

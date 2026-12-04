@@ -26,14 +26,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Star as StarOutline
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -199,31 +211,42 @@ fun WebStreamApp(vm: BrowserViewModel) {
     val isBookmarked = !showHome && bookmarks.any { it.url == urlText }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = ::back) { Text("←") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             OutlinedTextField(
-                urlText, { urlText = it }, singleLine = true, modifier = Modifier.weight(1f),
+                urlText, { urlText = it }, singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(28.dp),
                 placeholder = { Text("Search or enter address") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { if (urlText.isNotBlank()) open(urlText) }),
             )
-            if (!showHome) TextButton(onClick = { vm.toggleBookmark(pageTitle.ifBlank { urlText }, urlText) }) { Text(if (isBookmarked) "★" else "☆") }
+            if (!showHome) IconButton(onClick = { vm.toggleBookmark(pageTitle.ifBlank { urlText }, urlText) }) {
+                Icon(if (isBookmarked) Icons.Filled.Star else Icons.Outlined.StarOutline, if (isBookmarked) "Remove bookmark" else "Add bookmark",
+                    tint = if (isBookmarked) Palette.Amber else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Box {
-                TextButton(onClick = { menuOpen = true }) { Text("⋮") }
+                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("🏠 Home & bookmarks") }, onClick = { menuOpen = false; goHome() })
-                    DropdownMenuItem(text = { Text("⟳ Reload") }, onClick = { menuOpen = false; if (!showHome) webView.reload() })
-                    DropdownMenuItem(text = { Text("🕘 History") }, onClick = { menuOpen = false; vm.refreshLibrary(); showHistory = true })
-                    DropdownMenuItem(text = { Text("⬇ Downloads") }, onClick = { menuOpen = false; vm.refreshLibrary(); showDownloads = true })
-                    DropdownMenuItem(text = { Text("🧲 Open magnet / torrent link") }, onClick = { menuOpen = false; torrentPaste = true })
-                    DropdownMenuItem(text = { Text("📺 Cast control") }, onClick = { menuOpen = false; castTarget = null; showCast = true })
+                    DropdownMenuItem(text = { Text("Home & bookmarks") }, onClick = { menuOpen = false; goHome() })
+                    DropdownMenuItem(text = { Text("Reload") }, onClick = { menuOpen = false; if (!showHome) webView.reload() })
+                    DropdownMenuItem(text = { Text("History") }, onClick = { menuOpen = false; vm.refreshLibrary(); showHistory = true })
+                    DropdownMenuItem(text = { Text("Downloads") }, onClick = { menuOpen = false; vm.refreshLibrary(); showDownloads = true })
+                    DropdownMenuItem(text = { Text("Open magnet / torrent link") }, onClick = { menuOpen = false; torrentPaste = true })
+                    DropdownMenuItem(text = { Text("Cast control") }, onClick = { menuOpen = false; castTarget = null; showCast = true })
                 }
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip(onClick = { showVideos = true }, label = { Text("🎬 ${candidates.size} Videos Found") })
-            AssistChip(onClick = vm::toggleAutoPlay, label = { Text(if (autoOn) "▶ Auto-play: on" else "▶ Auto-play: off") })
-            AssistChip(onClick = { vm.refreshAdInfo(); showAds = true }, label = { Text(if (adOn) "🛡 $blockedCount blocked" else "🛡 Ads off") })
+            val found = candidates.isNotEmpty()
+            AssistChip(
+                onClick = { showVideos = true },
+                label = { Text(if (candidates.size == 1) "1 video found" else "${candidates.size} videos found") },
+                colors = AssistChipDefaults.assistChipColors(containerColor = if (found) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    labelColor = if (found) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant),
+            )
+            AssistChip(onClick = vm::toggleAutoPlay, label = { Text(if (autoOn) "Auto-play on" else "Auto-play off") },
+                colors = AssistChipDefaults.assistChipColors(labelColor = if (autoOn) Palette.Emerald else MaterialTheme.colorScheme.onSurfaceVariant))
+            AssistChip(onClick = { vm.refreshAdInfo(); showAds = true }, label = { Text(if (adOn) "$blockedCount ads blocked" else "Ad block off") },
+                colors = AssistChipDefaults.assistChipColors(labelColor = if (adOn) Palette.Emerald else Palette.Amber))
         }
         val best = candidates.firstOrNull { it.type != VideoType.BLOB && !it.likelyAd }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -247,8 +270,12 @@ fun WebStreamApp(vm: BrowserViewModel) {
                         webView.evaluateJavascript(PAUSE_JS, null)
                         vm.play(best)
                     },
+                    icon = { Icon(Icons.Filled.PlayArrow, null) },
+                    text = { Text("Play ad-free") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                ) { Text("▶ Play ad-free") }
+                )
             }
         }
     }
