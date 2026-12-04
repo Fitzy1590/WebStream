@@ -32,12 +32,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -47,6 +52,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,9 +67,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +80,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,13 +99,14 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.player.ControlsPolicy
+import com.fitzy.webstream.player.PlayQueue
 import com.fitzy.webstream.player.PlayerFactory
+import com.fitzy.webstream.player.QueueItem
 import com.fitzy.webstream.player.TapAction
 import com.fitzy.webstream.player.TapTracker
 import com.fitzy.webstream.player.Throttle
 import com.fitzy.webstream.player.dragSeekTarget
 import com.fitzy.webstream.player.formatTime
-import com.fitzy.webstream.sniffer.VideoCandidate
 
 private const val SCRUB_INTERVAL_MS = 80L // live-scrub seek rate; each seek flushes the pipeline
 private const val POLL_MS = 250L          // progress refresh, only while the controls are on screen
@@ -174,10 +185,12 @@ private fun ImmersiveWhilePlaying(playing: Boolean) {
 @androidx.annotation.OptIn(UnstableApi::class)
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-fun PlayerScreen(candidate: VideoCandidate, onClose: () -> Unit) {
+fun PlayerScreen(queue: PlayQueue, onClose: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { SettingsStore(context) }
-    val exo = remember(candidate) { PlayerFactory.create(context, candidate) }
+    val qp = remember(queue) { PlayerFactory.create(context, queue) }
+    val exo = qp.exo
+    val multi = queue.items.size > 1
     val scrubber = remember(exo) { Scrubber(exo) }
     val tracker = remember { TapTracker() }
 
@@ -194,6 +207,11 @@ fun PlayerScreen(candidate: VideoCandidate, onClose: () -> Unit) {
     var dragLabel by remember { mutableStateOf<String?>(null) }
     var showSeekDialog by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+    var index by remember(qp) { mutableIntStateOf(qp.index) }       // position in the full queue
+    var autoNext by remember { mutableStateOf(settings.playlistAutoNext) }
+    var nowPlaying by remember { mutableStateOf<String?>(null) }    // brief "3/12 · title" on every switch
+    var nowPlayingToken by remember { mutableIntStateOf(0) }
     val backNow by rememberUpdatedState(seekBack)
     val fwdNow by rememberUpdatedState(seekFwd)
 
@@ -203,11 +221,26 @@ fun PlayerScreen(candidate: VideoCandidate, onClose: () -> Unit) {
         val l = object : Player.Listener {
             override fun onTracksChanged(t: Tracks) { tracks = t }
             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
+                retries = 0
+                qp.topUp() // keep the next videos queued so auto-advance is instant
+                index = qp.index
+                if (multi) { nowPlaying = "${index + 1}/${qp.total} · ${queue.items[index].title}"; nowPlayingToken++ }
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // Autoplay off: the player pauses at the end of each video; bring the controls up so Next is in reach.
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) controlsVisible = true
+            }
             override fun onPlayerError(e: PlaybackException) {
                 when {
                     e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> { exo.seekToDefaultPosition(); exo.prepare() }
                     // Network hiccup (CDN/Wi-Fi): retry a few times with backoff before surfacing the error.
                     e.errorCode in 2000..2999 && retries < 3 -> { retries++; handler.postDelayed({ exo.prepare() }, 1500L * retries) }
+                    // One dead link must not stop a playlist: say so and move on.
+                    qp.hasNext -> {
+                        nowPlaying = "Skipped (can't play): ${queue.items[qp.index].title}"; nowPlayingToken++
+                        qp.next()
+                    }
                     else -> error = "${e.errorCodeName}: ${e.cause?.message ?: e.message}"
                 }
             }
@@ -223,10 +256,13 @@ fun PlayerScreen(candidate: VideoCandidate, onClose: () -> Unit) {
 
     ImmersiveWhilePlaying(isPlaying)
     BackHandler(onBack = onClose)
+    BackHandler(enabled = showQueue) { showQueue = false } // registered last, so it wins while the panel is open
     LaunchedEffect(feedbackToken) { kotlinx.coroutines.delay(800); feedback = null }
+    LaunchedEffect(nowPlayingToken) { kotlinx.coroutines.delay(2_500); nowPlaying = null }
+    LaunchedEffect(autoNext, multi) { exo.pauseAtEndOfMediaItems = multi && !autoNext }
     LaunchedEffect(error) { if (error != null) controlsVisible = true } // never strand the user without a Close button
 
-    val dialogOpen = showOptions || showSeekDialog
+    val dialogOpen = showOptions || showSeekDialog || showQueue
     LaunchedEffect(controlsVisible, isPlaying, scrubber.active, dialogOpen, error, interaction) {
         val d = ControlsPolicy.autoHideDelayMs(controlsVisible, isPlaying, scrubber.active || dialogOpen, error != null)
         if (d != null) { kotlinx.coroutines.delay(d); controlsVisible = false }
@@ -290,21 +326,34 @@ fun PlayerScreen(candidate: VideoCandidate, onClose: () -> Unit) {
         // Minimal feedback that is allowed while the HUD is hidden: a spinner while buffering, skip/scrub readouts.
         if (buffering && !controlsVisible) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = Palette.Teal, strokeWidth = 3.dp)
         (dragLabel ?: feedback)?.let { Pill(it, Modifier.align(Alignment.Center)) }
+        if (!controlsVisible) nowPlaying?.let { Pill(it, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp).widthIn(max = 480.dp)) }
 
         AnimatedVisibility(controlsVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             PlayerControls(
                 exo = exo, scrubber = scrubber, buffering = buffering, isPlaying = isPlaying,
                 seekBack = seekBack, seekFwd = seekFwd, error = error,
+                title = if (multi) "${index + 1}/${queue.items.size} · ${queue.items[index].title}" else null,
+                hasPrevious = index > 0, hasNext = index < queue.items.size - 1,
+                onPrevious = { qp.previous(); interaction++ },
+                onNext = { qp.next(); interaction++ },
+                onQueue = if (multi) ({ showQueue = true }) else null,
                 onTouch = { interaction++ },
                 onClose = onClose, onOptions = { showOptions = true },
                 onSkip = { sec -> seekBy(sec.toLong()); interaction++ },
                 onTogglePlay = {
-                    if (exo.playbackState == Player.STATE_ENDED) { exo.seekTo(0); exo.play() }
+                    if (exo.playbackState == Player.STATE_ENDED) { if (multi) qp.jumpTo(0) else { exo.seekTo(0); exo.play() } }
                     else if (exo.isPlaying) exo.pause() else exo.play()
                     interaction++
                 },
             )
         }
+
+        if (showQueue) QueuePanel(
+            items = queue.items, current = index, autoNext = autoNext,
+            onAutoNext = { autoNext = it; settings.playlistAutoNext = it },
+            onJump = { qp.jumpTo(it); showQueue = false },
+            onClose = { showQueue = false },
+        )
     }
 
     if (showOptions) PlayerOptionsDialog(exo, tracks, onSeekStep = { showOptions = false; showSeekDialog = true }) { showOptions = false }
@@ -330,6 +379,12 @@ private fun PlayerControls(
     seekBack: Int,
     seekFwd: Int,
     error: String?,
+    title: String?,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onQueue: (() -> Unit)?,
     onTouch: () -> Unit,
     onClose: () -> Unit,
     onOptions: () -> Unit,
@@ -356,11 +411,16 @@ private fun PlayerControls(
 
         Row(Modifier.safeDrawingPadding().fillMaxWidth().padding(horizontal = 8.dp).align(Alignment.TopCenter), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { onTouch(); onClose() }) { Icon(Icons.Filled.Close, "Close player", tint = Color.White) }
-            Box(Modifier.weight(1f))
+            Text(
+                title.orEmpty(), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            )
+            if (onQueue != null) IconButton(onClick = { onTouch(); onQueue() }) { Icon(Icons.AutoMirrored.Filled.List, "Playlist", tint = Color.White) }
             IconButton(onClick = { onTouch(); onOptions() }) { Icon(Icons.Filled.Settings, "Quality and speed", tint = Color.White) }
         }
 
-        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (onQueue != null) 16.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onQueue != null) TrackButton(forward = false, enabled = hasPrevious, description = "Previous video", onClick = onPrevious)
             SkipButton("−${seekBack}s", "Back $seekBack seconds") { onSkip(-seekBack) }
             Box(
                 Modifier.size(72.dp).background(Scrim, CircleShape).clickable(onClickLabel = if (isPlaying) "Pause" else "Play", onClick = onTogglePlay)
@@ -374,6 +434,7 @@ private fun PlayerControls(
                 }
             }
             SkipButton("+${seekFwd}s", "Forward $seekFwd seconds") { onSkip(seekFwd) }
+            if (onQueue != null) TrackButton(forward = true, enabled = hasNext, description = "Next video", onClick = onNext)
         }
 
         Column(Modifier.safeDrawingPadding().align(Alignment.BottomCenter).padding(horizontal = 16.dp)) {
@@ -398,6 +459,75 @@ private fun SkipButton(label: String, description: String, onClick: () -> Unit) 
         Modifier.size(52.dp).background(Scrim, CircleShape).clickable(onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { Text(label, color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
+}
+
+/** Previous / next video: a triangle against a bar, drawn so no icon library is needed. */
+@Composable
+private fun TrackButton(forward: Boolean, enabled: Boolean, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(52.dp).background(Scrim, CircleShape).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(20.dp)) {
+            val c = if (enabled) Color.White else Color(0x59FFFFFF)
+            val bar = 3.dp.toPx()
+            val w = size.width
+            val h = size.height
+            val tri = Path().apply {
+                if (forward) { moveTo(0f, 0f); lineTo(w - bar - 2.dp.toPx(), h / 2); lineTo(0f, h) }
+                else { moveTo(w, 0f); lineTo(bar + 2.dp.toPx(), h / 2); lineTo(w, h) }
+                close()
+            }
+            drawPath(tri, c)
+            drawRoundRect(c, Offset(if (forward) w - bar else 0f, 0f), Size(bar, h), CornerRadius(1.5.dp.toPx()))
+        }
+    }
+}
+
+/** Playlist drawer inside the player (no extra window, so immersive mode stays intact). Tap a video to switch to it. */
+@Composable
+private fun QueuePanel(
+    items: List<QueueItem>,
+    current: Int,
+    autoNext: Boolean,
+    onAutoNext: (Boolean) -> Unit,
+    onJump: (Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (current - 2).coerceAtLeast(0))
+    Box(Modifier.fillMaxSize().background(Color(0x990F172A)).clickable(interactionSource = null, indication = null, onClick = onClose)) {
+        Column(
+            Modifier.align(Alignment.CenterEnd).fillMaxSize().safeDrawingPadding()
+                .widthIn(max = 400.dp).fillMaxWidth(0.92f)
+                .background(Palette.Panel, RoundedCornerShape(16.dp))
+                .pointerInput(Unit) { detectTapGestures { } }, // swallow taps so only the scrim closes
+        ) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Playlist  ${current + 1}/${items.size}", color = Palette.Text, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close playlist", tint = Palette.Text) }
+            }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Switch(autoNext, onAutoNext)
+                Text("Autoplay next video", color = Palette.Text, modifier = Modifier.padding(start = 12.dp))
+            }
+            LazyColumn(state = list, modifier = Modifier.weight(1f)) {
+                itemsIndexed(items) { i, q ->
+                    val now = i == current
+                    Row(
+                        Modifier.fillMaxWidth().height(56.dp).clickable { onJump(i) }.padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("${i + 1}", color = if (now) Palette.Teal else Palette.Muted, fontFamily = FontFamily.Monospace, fontSize = 13.sp, modifier = Modifier.size(width = 36.dp, height = 20.dp))
+                        Text(
+                            q.title, color = if (now) Palette.Teal else Palette.Text, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (now) Text("PLAYING", color = Palette.Teal, fontFamily = FontFamily.Monospace, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

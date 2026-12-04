@@ -57,7 +57,7 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 9a | Aggressive ad blocker (ABP rules + cosmetic + scriptlets, own engine) | 2 | wip (engine+tests done, 31 unit tests pass; list download + real-site test todo) | unit: rule matcher fixtures |
 | 9b | Ad inspect/auto-skip + IMA/ad-gate stub so video starts without ads | 2 | wip (IMA/GPT stubs, skip-button + fast-forward JS, YouTube prune coded; real-site test todo) | WebView test pages |
 | 10a | Tabs (multi WebView) + long-press link/video -> new tab | 3 | todo | UI test |
-| 10b | Tabs as playlist queue | 3 | todo | UI test |
+| 10b | Playlists: one-tap add + Add all in video list, paste-links bulk add, persisted named playlists (SQLite v2), Play all, Prev/Next + in-player playlist panel, autoplay-next toggle, sliding source window for long lists, skip dead links | 3 | wip (coded; 10 unit tests on window/title/link parsing, SQL checked against SQLite; device test todo) | manual: add 100+ videos, play through, jump, error skip |
 | 10c | Bookmarks + favourites | 3 | todo | Room DAO test |
 | 11a | Ping-sorted countries + remember last + auto-fill best node (source: user subscription/list URL) | 2 | removed (user request) | unit: ranking |
 | 12a | Video upscaling: GL sharpen/Lanczos shader via Media3 effects, toggle | 3 | todo (approved) | manual |

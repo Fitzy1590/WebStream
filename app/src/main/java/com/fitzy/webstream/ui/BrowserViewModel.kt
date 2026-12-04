@@ -9,12 +9,19 @@ import com.fitzy.webstream.data.Bookmark
 import com.fitzy.webstream.data.DownloadRecord
 import com.fitzy.webstream.data.HistoryEntry
 import com.fitzy.webstream.data.Library
+import com.fitzy.webstream.data.Playlist
+import com.fitzy.webstream.data.PlaylistEntry
 import com.fitzy.webstream.data.SettingsStore
 import com.fitzy.webstream.network.CastController
 import com.fitzy.webstream.network.DlState
 import com.fitzy.webstream.network.DownloadRequest
 import com.fitzy.webstream.network.Downloader
 import com.fitzy.webstream.network.HttpClients
+import com.fitzy.webstream.player.PlayQueue
+import com.fitzy.webstream.player.QueueItem
+import com.fitzy.webstream.player.deriveTitle
+import com.fitzy.webstream.player.persistableHeaders
+import com.fitzy.webstream.player.toQueueItem
 import com.fitzy.webstream.sniffer.AutoPlayDecision
 import com.fitzy.webstream.sniffer.AutoPlayPolicy
 import com.fitzy.webstream.sniffer.CandidateRegistry
@@ -36,6 +43,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
@@ -46,9 +55,10 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val candidates: StateFlow<List<VideoCandidate>> = _candidates
     val registry = CandidateRegistry { _candidates.value = it }
 
-    private val _playing = MutableStateFlow<VideoCandidate?>(null)
-    val playing: StateFlow<VideoCandidate?> = _playing
-    fun play(c: VideoCandidate?) { _playing.value = c }
+    private val _playing = MutableStateFlow<PlayQueue?>(null)
+    val playing: StateFlow<PlayQueue?> = _playing
+    /** Play one video, or pass null to close the player. */
+    fun play(c: VideoCandidate?) { _playing.value = c?.let { PlayQueue(listOf(it.toQueueItem(""))) } }
 
     private val probing = HashSet<String>()
     private val inFlight = AtomicInteger()
@@ -79,7 +89,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
                 combine(_candidates, probeTick) { l, _ -> l }.debounce(2_000).collect { list ->
                     if (autoFired || _playing.value != null || inFlight.get() > 0) return@collect
                     when (val d = AutoPlayPolicy.decide(list)) {
-                        is AutoPlayDecision.Play -> { autoFired = true; _pausePage.tryEmit(Unit); _playing.value = d.candidate }
+                        is AutoPlayDecision.Play -> { autoFired = true; _pausePage.tryEmit(Unit); play(d.candidate) }
                         is AutoPlayDecision.Choose -> { autoFired = true; _chooser.value = true }
                         AutoPlayDecision.None -> {}
                     }
@@ -126,7 +136,90 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             _bookmarks.value = library.bookmarks()
             _history.value = library.history(historyQuery.ifBlank { null })
             _finished.value = library.downloads()
+            refreshPlaylists()
         }
+    }
+
+    // ---- playlists ----
+    private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
+    val playlists: StateFlow<List<Playlist>> = _playlists
+    private val _activePlaylist = MutableStateFlow(settings.activePlaylist)
+    val activePlaylist: StateFlow<Long> = _activePlaylist
+    private val _playlistItems = MutableStateFlow<List<PlaylistEntry>>(emptyList())
+    val playlistItems: StateFlow<List<PlaylistEntry>> = _playlistItems
+    /** Normalized URLs in the active playlist: lets list rows show "In playlist" without scanning. */
+    private val _playlistKeys = MutableStateFlow<Set<String>>(emptySet())
+    val playlistKeys: StateFlow<Set<String>> = _playlistKeys
+    /** Cookies/Authorization captured at sniff time. Never written to disk; lost when the app closes. */
+    private val sessionHeaders = ConcurrentHashMap<String, Map<String, String>>()
+
+    private fun setActive(id: Long) { _activePlaylist.value = id; settings.activePlaylist = id }
+
+    private fun refreshPlaylists() {
+        val lists = library.playlists()
+        var active = _activePlaylist.value
+        if (lists.none { it.id == active }) { active = lists.firstOrNull()?.id ?: -1L; setActive(active) }
+        val items = if (active >= 0) library.playlistItems(active) else emptyList()
+        _playlists.value = lists
+        _playlistItems.value = items
+        _playlistKeys.value = items.mapTo(HashSet()) { it.norm }
+    }
+
+    /** The active playlist's id, creating a default one the first time something is added (so adding is one tap). */
+    private fun ensurePlaylist(): Long {
+        val cur = _activePlaylist.value
+        if (cur >= 0 && library.playlists().any { it.id == cur }) return cur
+        return library.createPlaylist("My playlist").also(::setActive)
+    }
+
+    private fun hostOf(url: String) = try { URI(url).host?.removePrefix("www.").orEmpty() } catch (_: Exception) { "" }
+
+    private fun entryOf(c: VideoCandidate, pageTitle: String): PlaylistEntry {
+        val norm = CandidateRegistry.normalize(c.url)
+        sessionHeaders[norm] = c.headers
+        return PlaylistEntry(
+            0, norm, deriveTitle(c.url, pageTitle), pageTitle.trim().ifEmpty { hostOf(c.url) }, c.url, c.type.name, c.pageUrl,
+            persistableHeaders(c.headers), c.sizeBytes, c.durationSec,
+        )
+    }
+
+    private fun queueItemOf(e: PlaylistEntry): QueueItem {
+        val type = runCatching { VideoType.valueOf(e.type) }.getOrDefault(VideoType.MP4)
+        val headers = e.headers + (sessionHeaders[e.norm] ?: emptyMap())
+        return QueueItem(VideoCandidate(e.url, type, e.pageUrl, headers, sizeBytes = e.sizeBytes, durationSec = e.durationSec), e.title, e.source)
+    }
+
+    /** One-tap add/remove for a found video. */
+    fun togglePlaylist(c: VideoCandidate, pageTitle: String) = io {
+        val pid = ensurePlaylist()
+        val e = entryOf(c, pageTitle)
+        if (e.norm in _playlistKeys.value) library.removePlaylistItemByNorm(pid, e.norm) else library.addToPlaylist(pid, listOf(e))
+    }
+
+    /** Adds every real video in [list] (skips ads and protected streams) in the order shown. */
+    fun addAllToPlaylist(list: List<VideoCandidate>, pageTitle: String) = io {
+        val pid = ensurePlaylist()
+        library.addToPlaylist(pid, list.filter(AutoPlayPolicy::qualifies).map { entryOf(it, pageTitle) })
+    }
+
+    /** Adds pasted direct video links (already classified). */
+    fun addLinksToPlaylist(links: List<Pair<String, VideoType>>) = io {
+        val pid = ensurePlaylist()
+        library.addToPlaylist(pid, links.map { (url, type) -> entryOf(VideoCandidate(url, type), "") })
+    }
+
+    fun createPlaylist(name: String) = io { setActive(library.createPlaylist(name.trim().ifBlank { "Playlist" })) }
+    fun selectPlaylist(id: Long) { setActive(id); refreshLibrary() }
+    fun deletePlaylist(id: Long) = io { library.deletePlaylist(id) }
+    fun clearPlaylist() = io { if (_activePlaylist.value >= 0) library.clearPlaylist(_activePlaylist.value) }
+    fun removePlaylistItem(id: Long) = io { library.removePlaylistItem(id) }
+
+    /** Plays the active playlist from [start]; the page's own player is paused first. */
+    fun playPlaylist(start: Int = 0) {
+        val items = _playlistItems.value
+        if (items.isEmpty()) return
+        _pausePage.tryEmit(Unit)
+        _playing.value = PlayQueue(items.map(::queueItemOf), start)
     }
     private fun io(block: () -> Unit) { viewModelScope.launch(Dispatchers.IO) { block(); refreshLibrary() } }
     fun toggleBookmark(title: String, url: String) = io { if (library.bookmarks().any { it.url == url }) library.removeBookmark(url) else library.addBookmark(title, url) }

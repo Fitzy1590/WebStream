@@ -30,4 +30,11 @@ class SettingsStore(context: Context) {
     var seekFwdSec: Int
         get() = p.getInt("seekFwd", 10)
         set(v) = p.edit().putInt("seekFwd", v.coerceIn(1, 600)).apply()
+    var activePlaylist: Long
+        get() = p.getLong("activePlaylist", -1L)
+        set(v) = p.edit().putLong("activePlaylist", v).apply()
+    /** Playlist plays straight into the next video; off = pause at the end of each video. */
+    var playlistAutoNext: Boolean
+        get() = p.getBoolean("playlistAutoNext", true)
+        set(v) = p.edit().putBoolean("playlistAutoNext", v).apply()
 }

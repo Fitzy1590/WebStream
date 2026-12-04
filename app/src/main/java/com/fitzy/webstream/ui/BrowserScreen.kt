@@ -110,6 +110,10 @@ fun WebStreamApp(vm: BrowserViewModel) {
     val finished by vm.finished.collectAsState()
     val tasks by vm.downloads.collectAsState()
     val dlVariants by vm.dlVariants.collectAsState()
+    val playlists by vm.playlists.collectAsState()
+    val activePlaylist by vm.activePlaylist.collectAsState()
+    val playlistItems by vm.playlistItems.collectAsState()
+    val playlistKeys by vm.playlistKeys.collectAsState()
     val prefs = remember { SettingsStore(context) }
 
     var urlText by remember { mutableStateOf("") }
@@ -117,6 +121,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
     var showHome by remember { mutableStateOf(true) }
     var menuOpen by remember { mutableStateOf(false) }
     var showVideos by remember { mutableStateOf(false) }
+    var showPlaylist by remember { mutableStateOf(false) }
     var torrentLink by remember { mutableStateOf<String?>(null) }
     var torrentPaste by remember { mutableStateOf(false) }
     var torrentMissing by remember { mutableStateOf(false) }
@@ -228,6 +233,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Home & bookmarks") }, onClick = { menuOpen = false; goHome() })
                     DropdownMenuItem(text = { Text("Reload") }, onClick = { menuOpen = false; if (!showHome) webView.reload() })
+                    DropdownMenuItem(text = { Text("Playlists") }, onClick = { menuOpen = false; showPlaylist = true })
                     DropdownMenuItem(text = { Text("History") }, onClick = { menuOpen = false; vm.refreshLibrary(); showHistory = true })
                     DropdownMenuItem(text = { Text("Downloads") }, onClick = { menuOpen = false; vm.refreshLibrary(); showDownloads = true })
                     DropdownMenuItem(text = { Text("Open magnet / torrent link") }, onClick = { menuOpen = false; torrentPaste = true })
@@ -243,6 +249,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
                 colors = AssistChipDefaults.assistChipColors(containerColor = if (found) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                     labelColor = if (found) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant),
             )
+            AssistChip(onClick = { showPlaylist = true }, label = { Text(if (playlistItems.isEmpty()) "Playlist" else "Playlist · ${playlistItems.size}") })
             AssistChip(onClick = vm::toggleAutoPlay, label = { Text(if (autoOn) "Auto-play on" else "Auto-play off") },
                 colors = AssistChipDefaults.assistChipColors(labelColor = if (autoOn) Palette.Emerald else MaterialTheme.colorScheme.onSurfaceVariant))
             AssistChip(onClick = { vm.refreshAdInfo(); showAds = true }, label = { Text(if (adOn) "$blockedCount ads blocked" else "Ad block off") },
@@ -284,11 +291,29 @@ fun WebStreamApp(vm: BrowserViewModel) {
 
     if (showVideos) VideoSheet(
         candidates,
+        playlistName = playlists.firstOrNull { it.id == activePlaylist }?.name,
+        playlistCount = playlistItems.size,
+        inPlaylist = playlistKeys,
+        onTogglePlaylist = { vm.togglePlaylist(it, pageTitle) },
+        onAddAll = { vm.addAllToPlaylist(candidates, pageTitle) },
+        onOpenPlaylist = { showVideos = false; showPlaylist = true },
         onPlay = { showVideos = false; vm.play(it) },
         onDownload = { showVideos = false; vm.prepareDownload(it); downloadTarget = it },
         onCast = { showVideos = false; castTarget = it; showCast = true },
         onDismiss = { showVideos = false },
     )
+    if (showPlaylist) {
+        var autoNext by remember { mutableStateOf(prefs.playlistAutoNext) }
+        PlaylistSheet(
+            playlists = playlists, activeId = activePlaylist, items = playlistItems,
+            autoNext = autoNext, onAutoNext = { autoNext = it; prefs.playlistAutoNext = it },
+            onSelect = vm::selectPlaylist, onCreate = vm::createPlaylist, onDelete = vm::deletePlaylist, onClear = vm::clearPlaylist,
+            onRemove = vm::removePlaylistItem,
+            onPlay = { showPlaylist = false; vm.playPlaylist(it) },
+            onAddLinks = vm::addLinksToPlaylist,
+            onDismiss = { showPlaylist = false },
+        )
+    }
     downloadTarget?.let { c ->
         DownloadSheet(
             c = c,
