@@ -157,7 +157,7 @@ fun DownloadsSheet(
                         Text(fmtSize(r.sizeBytes) + " · " + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(r.createdAt)), style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(onClick = { onOpen(r.uri) }) { Text("Open") }
-                    TextButton(onClick = { onDeleteRecord(r.id) }) { Text("✕") }
+                    TextButton(onClick = { onDeleteRecord(r.id) }) { Text("Remove") }
                 }
             }
         }
@@ -190,7 +190,7 @@ fun HistorySheet(
                             Text(h.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(h.url, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                         }
-                        TextButton(onClick = { onDelete(h.id) }) { Text("✕") }
+                        TextButton(onClick = { onDelete(h.id) }) { Text("Remove") }
                     }
                 }
             }
@@ -217,7 +217,7 @@ fun CastSheet(controller: CastController, target: VideoCandidate?, title: String
                     if (target != null) Button(onClick = { controller.cast(null, target, title) }) { Text("Cast this video to ${s.name}") }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { controller.seekBy(-10) }) { Text("−10s") }
-                        OutlinedButton(onClick = controller::togglePlay) { Text("⏯") }
+                        OutlinedButton(onClick = controller::togglePlay) { Text("Play / Pause") }
                         OutlinedButton(onClick = { controller.seekBy(10) }) { Text("+10s") }
                     }
                     OutlinedButton(onClick = controller::disconnect) { Text("Disconnect") }
@@ -228,7 +228,7 @@ fun CastSheet(controller: CastController, target: VideoCandidate?, title: String
                 devices.forEach { d ->
                     TextButton(onClick = { if (target != null) controller.cast(d.id, target, title) }, enabled = target != null) { Text("📺 ${d.name}") }
                 }
-                if (target == null) Text("Pick a video with 📺 in the videos list first.", style = MaterialTheme.typography.bodySmall)
+                if (target == null) Text("Tap Cast on a video in the videos list first.", style = MaterialTheme.typography.bodySmall)
             }
             Text(
                 "Phone and TV must be on the same Wi-Fi. Streams are relayed through this phone so cookies and Referer headers still apply, " +

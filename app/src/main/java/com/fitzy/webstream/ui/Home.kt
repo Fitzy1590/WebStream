@@ -76,9 +76,9 @@ fun HomeScreen(
                 keyboardActions = KeyboardActions(onGo = { if (query.isNotBlank()) onOpen(query) }),
             )
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { Text("★ Bookmarks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
+        item(span = { GridItemSpan(maxLineSpan) }) { Text("Bookmarks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
         if (bookmarks.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) { Text("Tap ☆ next to the address bar on any page to bookmark it.", style = MaterialTheme.typography.bodySmall) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Text("Tap the star next to the address bar on any page to bookmark it.", style = MaterialTheme.typography.bodySmall) }
         }
         items(bookmarks, key = { it.id }) { b ->
             Box {
@@ -99,7 +99,7 @@ fun HomeScreen(
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(top = 16.dp)) {
-                Text("🕘 Recent", style = MaterialTheme.typography.titleMedium)
+                Text("Recent", style = MaterialTheme.typography.titleMedium)
                 recents.take(6).forEach { h ->
                     TextButton(onClick = { onOpen(h.url) }, modifier = Modifier.fillMaxWidth()) {
                         Text("${h.title} · ${hostOf(h.url)}", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())

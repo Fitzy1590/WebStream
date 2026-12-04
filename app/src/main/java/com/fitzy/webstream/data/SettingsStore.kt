@@ -10,7 +10,7 @@ class SettingsStore(context: Context) {
         get() = p.getBoolean("autoClear", true)
         set(v) = p.edit().putBoolean("autoClear", v).apply()
     var autoPlay: Boolean
-        get() = p.getBoolean("autoPlay", true)
+        get() = p.getBoolean("autoPlay", false)
         set(v) = p.edit().putBoolean("autoPlay", v).apply()
     var downloadTree: String?
         get() = p.getString("downloadTree", null)
@@ -30,4 +30,17 @@ class SettingsStore(context: Context) {
     var seekFwdSec: Int
         get() = p.getInt("seekFwd", 10)
         set(v) = p.edit().putInt("seekFwd", v.coerceIn(1, 600)).apply()
+    var activePlaylist: Long
+        get() = p.getLong("activePlaylist", -1L)
+        set(v) = p.edit().putLong("activePlaylist", v).apply()
+    /** Playlist plays straight into the next video; off = pause at the end of each video. */
+    var playlistAutoNext: Boolean
+        get() = p.getBoolean("playlistAutoNext", true)
+        set(v) = p.edit().putBoolean("playlistAutoNext", v).apply()
+    var skippedVersion: String
+        get() = p.getString("skippedVersion", "") ?: ""
+        set(v) = p.edit().putString("skippedVersion", v).apply()
+    var lastUpdateCheck: Long
+        get() = p.getLong("lastUpdateCheck", 0L)
+        set(v) = p.edit().putLong("lastUpdateCheck", v).apply()
 }
