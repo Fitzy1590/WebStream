@@ -204,6 +204,7 @@ fun PlayerScreen(queue: PlayQueue, onClose: () -> Unit) {
     var interaction by remember { mutableIntStateOf(0) }      // bumped on every touch to restart the 3 s auto-hide
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackToken by remember { mutableIntStateOf(0) }
+    var feedbackSide by remember { mutableIntStateOf(0) }     // -1 / +1: which screen edge the skip readout sits on
     var dragLabel by remember { mutableStateOf<String?>(null) }
     var showSeekDialog by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
@@ -298,8 +299,9 @@ fun PlayerScreen(queue: PlayQueue, onClose: () -> Unit) {
                             is TapAction.Seek -> {
                                 seekBy(a.side * a.stepSec.toLong())
                                 feedback = if (a.side < 0) "« ${a.totalSec}s" else "${a.totalSec}s »"
+                                feedbackSide = a.side
                                 feedbackToken++
-                                interaction++
+                                controlsVisible = false // the first tap of the double-tap showed the HUD; keep it hidden while skipping
                             }
                         }
                     }
@@ -325,7 +327,10 @@ fun PlayerScreen(queue: PlayQueue, onClose: () -> Unit) {
 
         // Minimal feedback that is allowed while the HUD is hidden: a spinner while buffering, skip/scrub readouts.
         if (buffering && !controlsVisible) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = Palette.Teal, strokeWidth = 3.dp)
-        (dragLabel ?: feedback)?.let { Pill(it, Modifier.align(Alignment.Center)) }
+        if (dragLabel != null) Pill(dragLabel!!, Modifier.align(Alignment.Center))
+        else feedback?.let {
+            Pill(it, Modifier.align(if (feedbackSide < 0) Alignment.CenterStart else Alignment.CenterEnd).safeDrawingPadding().padding(horizontal = 32.dp))
+        }
         if (!controlsVisible) nowPlaying?.let { Pill(it, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 8.dp).widthIn(max = 480.dp)) }
 
         AnimatedVisibility(controlsVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
