@@ -1,0 +1,43 @@
+# Copy to .github/workflows/release.yml (I can't edit workflows from this session).
+# On every push to main: build a signed release APK and publish it as a GitHub Release,
+# unless a release for the current versionName already exists. Bump versionName/versionCode
+# in app/build.gradle.kts to ship an update; the app's updater picks up the newest release.
+#
+# Repo secrets needed (Settings > Secrets and variables > Actions):
+#   KEYSTORE_B64 (base64 -w0 webstream-release.jks), KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Read version
+        id: v
+        run: echo "name=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+      - name: Skip if already released
+        id: exists
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          if gh release view "v${{ steps.v.outputs.name }}" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Build signed APK
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          WEBSTREAM_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          WEBSTREAM_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          WEBSTREAM_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          WEBSTREAM_KEYSTORE="$RUNNER_TEMP/release.jks" ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "webstream-${{ steps.v.outputs.name }}.apk"
+      - name: Publish release
+        if: steps.exists.outputs.skip != 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v${{ steps.v.outputs.name }}" "webstream-${{ steps.v.outputs.name }}.apk" --title "WebStream ${{ steps.v.outputs.name }}" --generate-notes
