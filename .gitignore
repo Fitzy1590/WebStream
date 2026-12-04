@@ -11,3 +11,4 @@ secrets/
 captures/
 .DS_Store
 dist/
+.kotlin/
