@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Star as StarOutline
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Checkbox
@@ -115,6 +116,8 @@ fun WebStreamApp(vm: BrowserViewModel) {
     val playlistItems by vm.playlistItems.collectAsState()
     val playlistKeys by vm.playlistKeys.collectAsState()
     val prefs = remember { SettingsStore(context) }
+    val update by vm.update.collectAsState()
+    val updateDialog by vm.updateDialog.collectAsState()
 
     var urlText by remember { mutableStateOf("") }
     var pageTitle by remember { mutableStateOf("") }
@@ -237,6 +240,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
                     DropdownMenuItem(text = { Text("History") }, onClick = { menuOpen = false; vm.refreshLibrary(); showHistory = true })
                     DropdownMenuItem(text = { Text("Downloads") }, onClick = { menuOpen = false; vm.refreshLibrary(); showDownloads = true })
                     DropdownMenuItem(text = { Text("Open magnet / torrent link") }, onClick = { menuOpen = false; torrentPaste = true })
+                    DropdownMenuItem(text = { Text("Check for updates") }, onClick = { menuOpen = false; vm.checkForUpdates(manual = true) })
                     DropdownMenuItem(text = { Text("Cast control") }, onClick = { menuOpen = false; castTarget = null; showCast = true })
                 }
             }
@@ -357,6 +361,7 @@ fun WebStreamApp(vm: BrowserViewModel) {
         onDelete = vm::deleteHistory, onClear = vm::clearHistory,
         onDismiss = { showHistory = false; vm.searchHistory("") },
     )
+    if (updateDialog) UpdateDialog(update, vm.currentVersion, vm)
     if (showCast) CastSheet(vm.cast, castTarget, titleOrHost) { showCast = false; castTarget = null }
     if (showAds) AdSheet(
         enabled = adOn, blocked = blockedCount, info = adInfo, top = vm.shield.topBlocked(12),
@@ -418,4 +423,45 @@ fun WebStreamApp(vm: BrowserViewModel) {
             },
         )
     }
+}
+
+@Composable
+private fun UpdateDialog(state: UpdateState, current: String, vm: BrowserViewModel) {
+    val info = (state as? UpdateState.Available)?.info ?: (state as? UpdateState.Ready)?.info
+    AlertDialog(
+        onDismissRequest = { if (state !is UpdateState.Downloading) vm.dismissUpdateDialog() },
+        title = { Text(if (info != null) "Update available: ${info.version}" else "App update") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Installed: $current")
+                when (state) {
+                    UpdateState.Checking -> Text("Checking for updates…")
+                    UpdateState.UpToDate -> Text("You're on the latest version.")
+                    is UpdateState.Available -> if (state.info.notes.isNotBlank()) Text(state.info.notes.take(600))
+                    is UpdateState.Downloading -> { Text("Downloading… ${state.percent}%"); LinearProgressIndicator(progress = { state.percent / 100f }, modifier = Modifier.fillMaxWidth()) }
+                    is UpdateState.Ready -> Text("Downloaded and verified. Tap Install to continue in the system installer.")
+                    is UpdateState.Failed -> Text(state.message)
+                    UpdateState.Idle -> {}
+                }
+            }
+        },
+        confirmButton = {
+            when (state) {
+                is UpdateState.Available -> TextButton(onClick = { vm.downloadUpdate(state.info) }) { Text("Download & install") }
+                is UpdateState.Ready -> TextButton(onClick = { vm.installUpdate(state.file) }) { Text("Install") }
+                is UpdateState.Downloading, UpdateState.Checking -> {}
+                else -> TextButton(onClick = vm::dismissUpdateDialog) { Text("OK") }
+            }
+        },
+        dismissButton = {
+            when (state) {
+                is UpdateState.Available -> Row {
+                    TextButton(onClick = { vm.skipUpdate(state.info) }) { Text("Skip this version") }
+                    TextButton(onClick = vm::dismissUpdateDialog) { Text("Later") }
+                }
+                is UpdateState.Ready -> TextButton(onClick = vm::dismissUpdateDialog) { Text("Later") }
+                else -> {}
+            }
+        },
+    )
 }

@@ -17,6 +17,8 @@ import com.fitzy.webstream.network.DlState
 import com.fitzy.webstream.network.DownloadRequest
 import com.fitzy.webstream.network.Downloader
 import com.fitzy.webstream.network.HttpClients
+import com.fitzy.webstream.network.UpdateInfo
+import com.fitzy.webstream.network.Updater
 import com.fitzy.webstream.player.PlayQueue
 import com.fitzy.webstream.player.QueueItem
 import com.fitzy.webstream.player.deriveTitle
@@ -43,9 +45,20 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
+import java.io.File
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val info: UpdateInfo) : UpdateState
+    data class Downloading(val percent: Int) : UpdateState
+    data class Ready(val info: UpdateInfo, val file: File) : UpdateState
+    data class Failed(val message: String) : UpdateState
+}
 
 class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = SettingsStore(app)
@@ -97,6 +110,53 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // ---- app updates (GitHub Releases) ----
+    private val updater = Updater(app)
+    private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val update: StateFlow<UpdateState> = _update
+    /** The update dialog is only shown for a manual check, or for a new version found by the daily silent check. */
+    private val _updateDialog = MutableStateFlow(false)
+    val updateDialog: StateFlow<Boolean> = _updateDialog
+    val currentVersion = updater.currentVersion
+
+    fun dismissUpdateDialog() { _updateDialog.value = false }
+
+    fun checkForUpdates(manual: Boolean) {
+        if (!manual && System.currentTimeMillis() - settings.lastUpdateCheck < 24 * 3_600_000L) return
+        if (_update.value is UpdateState.Checking || _update.value is UpdateState.Downloading) return
+        _update.value = UpdateState.Checking
+        if (manual) _updateDialog.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val info = updater.check()
+                settings.lastUpdateCheck = System.currentTimeMillis()
+                when {
+                    info == null -> _update.value = UpdateState.UpToDate
+                    !manual && info.version == settings.skippedVersion -> _update.value = UpdateState.Idle
+                    else -> { _update.value = UpdateState.Available(info); _updateDialog.value = true }
+                }
+            } catch (e: Exception) {
+                _update.value = if (manual) UpdateState.Failed(e.message ?: "Update check failed") else UpdateState.Idle
+                if (!manual) _updateDialog.value = false
+            }
+        }
+    }
+
+    fun skipUpdate(info: UpdateInfo) { settings.skippedVersion = info.version; _update.value = UpdateState.Idle; _updateDialog.value = false }
+
+    fun downloadUpdate(info: UpdateInfo) {
+        _update.value = UpdateState.Downloading(0)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val f = updater.download(info) { _update.value = UpdateState.Downloading(it) }
+                _update.value = UpdateState.Ready(info, f)
+                updater.install(f)
+            } catch (e: Exception) { _update.value = UpdateState.Failed(e.message ?: "Download failed") }
+        }
+    }
+
+    fun installUpdate(f: File) { updater.install(f) }
 
     // ---- ad blocker ----
     private val _adEnabled = MutableStateFlow(settings.adBlock)
@@ -255,6 +315,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
     val cast: CastController by lazy { CastController(getApplication()) { HttpClients.base } }
 
     init {
+        checkForUpdates(manual = false) // silent, at most once a day
         // Seed list first (fast), then refresh community lists in the background.
         viewModelScope.launch(Dispatchers.Default) {
             val mgr = AdListManager(app)

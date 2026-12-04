@@ -37,4 +37,10 @@ class SettingsStore(context: Context) {
     var playlistAutoNext: Boolean
         get() = p.getBoolean("playlistAutoNext", true)
         set(v) = p.edit().putBoolean("playlistAutoNext", v).apply()
+    var skippedVersion: String
+        get() = p.getString("skippedVersion", "") ?: ""
+        set(v) = p.edit().putString("skippedVersion", v).apply()
+    var lastUpdateCheck: Long
+        get() = p.getLong("lastUpdateCheck", 0L)
+        set(v) = p.edit().putLong("lastUpdateCheck", v).apply()
 }

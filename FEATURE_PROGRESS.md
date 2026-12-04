@@ -36,8 +36,8 @@ Defaults: updates via GitHub Releases (`fitzy1590/webstream`), user-supplied pro
 | 5a | PiP | 3 | todo | manual+UI: enter/exit w/o player release |
 | 5b | Background audio service | 3 | todo | manual: audio continues, notification controls |
 | 5c | Thermal/battery guard | 3 | todo | unit: thresholds cap/restore resolution |
-| 6a | Launch update check + Skip Version | 4 | todo | unit: version compare, skip persisted |
-| 6b | Settings update + progress + install | 4 | todo | manual: download, checksum, install prompt |
+| 6a | Launch update check + Skip Version | 4 | done (daily silent check, skip persisted) | unit: version compare, skip persisted |
+| 6b | Settings update + progress + install | 4 | wip (menu "Check for updates", SHA-256 verify, system installer; needs public repo + same signing key) | manual: download, checksum, install prompt |
 | 7a | M3 browser bar + counters + badge | 3 | wip (bar+counter+badge coded; device test todo) | UI test: counter/badge states |
 | 7b | Video picker sheet + fullscreen transition | 3 | wip (sheet coded; no transition yet) | UI test: select -> player |
 | 7c | Tabs, bookmarks, history | 3 | wip (bookmarks home + star + history coded; no tabs yet) | unit: Room DAO; UI: tab switch |
