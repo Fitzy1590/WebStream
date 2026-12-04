@@ -1,8 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+// Release signing: secrets/keystore.properties (gitignored) locally, or WEBSTREAM_* env vars in CI.
+val signing = Properties().apply {
+    rootProject.file("secrets/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun sign(key: String, env: String): String? = signing.getProperty(key) ?: System.getenv(env)
 
 android {
     namespace = "com.fitzy.webstream"
@@ -12,11 +20,20 @@ android {
         applicationId = "com.fitzy.webstream"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
+    }
+    signingConfigs {
+        create("release") {
+            sign("storeFile", "WEBSTREAM_KEYSTORE")?.let { storeFile = file(it) }
+            storePassword = sign("storePassword", "WEBSTREAM_STORE_PASSWORD")
+            keyAlias = sign("keyAlias", "WEBSTREAM_KEY_ALIAS")
+            keyPassword = sign("keyPassword", "WEBSTREAM_KEY_PASSWORD")
+        }
     }
     buildTypes {
         release {
+            if (sign("storeFile", "WEBSTREAM_KEYSTORE") != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
